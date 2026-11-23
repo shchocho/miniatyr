@@ -29,7 +29,7 @@ export class Showroom {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }));
     this.pr = Math.min(window.devicePixelRatio || 1, this.low ? 1.25 : 2);
     r.setPixelRatio(this.pr);
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;   // 0.187 에서 PCFSoft 는 없어졌다: PCF + radius 로 가장자리를 푼다
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0;
     r.domElement.className = 'stage-canvas'; r.domElement.tabIndex = 0;
     r.domElement.setAttribute('role', 'application');
@@ -49,7 +49,7 @@ export class Showroom {
     this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = ENV_LEVEL * 0.8;
     this.keyDir = new THREE.Vector3(...KEY_DIR).normalize();
     this.key = new THREE.DirectionalLight(0xfff0dc, 4.3);
-    this.key.castShadow = true; { const sm = this.low ? 1024 : r.capabilities.maxTextureSize >= 8192 ? 4096 : 2048; this.key.shadow.mapSize.set(sm, sm); } this.key.shadow.bias = -0.0003;
+    this.key.castShadow = true; { const sm = this.low ? 1024 : r.capabilities.maxTextureSize >= 8192 ? 4096 : 2048; this.key.shadow.mapSize.set(sm, sm); } this.key.shadow.bias = -0.0003; this.key.shadow.radius = 1.2;
     this.head = new THREE.DirectionalLight(0xf2f6ff, 0.38);
     this.scene.add(this.key, this.key.target, this.head, this.head.target);
 

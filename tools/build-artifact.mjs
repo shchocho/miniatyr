@@ -12,7 +12,8 @@ const body = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).tri
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/miniatyr.html'), `${head}\n<style>\n${css}\n</style>\n${body}\n`);
 // 아티팩트에서는 three.js 를 허용된 CDN(jsDelivr, 같은 버전)에서 불러오고, 나머지 파일은 dist/ 에 복사해 함께 올린다.
-const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+// 공식 빌드(three.module.js)는 같은 폴더의 three.core.js 를 불러온다. 로컬 vendor/ 는 같은 두 파일을 줄인 것.
+const CDN = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 const files = [...walk('src'), ...walk('assets/thumbs'), ...walk('assets/real')];
 // 아티팩트는 .bin 을 내려 주지 않는다. 스캔 모델의 정점 데이터는 받아 주는 이진 형식 이름(.wasm)으로 올리고 로더의 경로도 맞춘다.

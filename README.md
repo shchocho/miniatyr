@@ -62,6 +62,6 @@ tests/              코어·룸 세트 단위 테스트
 
 ## 라이선스
 
-앱 코드는 MIT. `vendor/three.module.min.js` 는 three.js(MIT)입니다.
+앱 코드는 MIT. `vendor/three.module.min.js`·`vendor/three.core.min.js` 는 three.js 0.187.0(MIT)을 줄인 파일입니다.
 
 `assets/real/`의 모델과 텍스처는 [Poly Haven](https://polyhaven.com)의 CC0 1.0(퍼블릭 도메인) 자산을 변환한 것입니다.
