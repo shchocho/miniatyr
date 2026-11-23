@@ -13,14 +13,16 @@ export function start(p = port) {
     let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (rel.endsWith('/')) rel += 'index.html';
     const file = path.join(root, rel);
-    if (!file.startsWith(root)) { res.writeHead(403); res.end(); return; }
+    // 저장소 폴더 안만 내준다(D:miniatyr2 처럼 이름이 이어지는 옆 폴더도 막는다)
+    if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
       res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
       res.end(data);
     });
   });
-  return new Promise((resolve) => server.listen(p, () => resolve(server)));
+  // 이 PC 에서만 열린다(같은 네트워크의 다른 기기에서는 보이지 않는다)
+  return new Promise((resolve) => server.listen(p, '127.0.0.1', () => resolve(server)));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

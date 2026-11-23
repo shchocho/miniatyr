@@ -1,9 +1,10 @@
 // pages.js — 만드는 법(가이드) · 스케일 랩 · 내 공방.
 
-import { h, icon, store, thumb, toast, saveFile, esc, no3 } from './dom.js';
+import { h, icon, store, thumb, toast, saveFile, esc, no3, seg } from './dom.js';
 import { CATALOG, getItem } from '../data/catalog.js';
 import { buildModel } from '../core/kit.js';
-import { SCALES, fmt } from '../core/scale.js';
+import { SCALES, fmt, dimsText } from '../core/scale.js';
+import { MAT } from '../data/palette.js';
 import { modelSVG, VIEWS } from '../core/project.js';
 
 // ---------------------------------------------------------------- 가이드
@@ -80,19 +81,22 @@ export function labPage(root) {
   const board = h('div', { class: 'lab__board' });
   const tbl = h('tbody', {});
   const sel = h('select', { id: 'lab-item', 'aria-label': '가구', onchange: (e) => { S.id = e.target.value; draw(); } }, CATALOG.map((it) => h('option', { value: it.id }, `${no3(it.no)} ${it.name} ${it.type}`)));
-  const seg = h('div', { class: 'seg seg--mono', role: 'group', 'aria-label': '축척' }, SCALES.map((s) => h('button', { type: 'button', 'aria-pressed': String(s.n === S.N), onclick: () => { S.N = s.n; store.set('N', s.n); for (const b of seg.children) b.setAttribute('aria-pressed', String(b.textContent === s.label)); draw(); } }, s.label)));
+  const scales = seg(SCALES.map((s) => [s.n, s.label]), { label: '축척', value: S.N, mono: true, onSelect: (n) => { S.N = n; store.set('N', n); draw(); } });
+  const go = h('a', { class: 'btn btn--mat', href: `#item-${S.id}` }, '이 가구 만들러 가기');
   const cal = h('input', { class: 'range', type: 'range', id: 'lab-cal', min: '2.4', max: '6.5', step: '0.005', value: String(S.mm), 'aria-label': '화면 크기 보정', oninput: (e) => { S.mm = Number(e.target.value); store.set('mmpx', S.mm); draw(); } });
   function draw() {
     const it = getItem(S.id), model = buildModel(it, { N: S.N }), [w, hh, d] = model.bbox.size, mm = S.mm;
     board.style.setProperty('--mm', `${mm}px`);
-    const svg = modelSVG(model, { view: VIEWS.front, pad: 0, stroke: 0.004, filter: (p) => !p.opt, style: () => ({ fill: '#2c6b58', stroke: '#eef7f1' }) });
+    const svg = modelSVG(model, { view: VIEWS.front, pad: 0, stroke: 0.004, filter: (p) => !p.opt, style: () => ({ fill: MAT.green, stroke: MAT.ink }) });
     const pw = (w / S.N) * mm, ph = (hh / S.N) * mm, cardW = 85.6 * mm, cardH = 53.98 * mm, coin = 26.5 * mm, pad = 10 * mm;
     const H = Math.max(ph, cardH) + pad * 2 + 24;
-    board.innerHTML = `<div style="position:relative;width:${pw + cardW + coin + pad * 5}px;height:${H}px">
-      <div style="position:absolute;left:${pad}px;bottom:${pad}px;width:${pw}px;height:${ph}px">${svg.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ')}</div>
-      <div style="position:absolute;left:${pad * 2 + pw}px;bottom:${pad}px;width:${cardW}px;height:${cardH}px;border:1.5px dashed #eef7f1;border-radius:${3.2 * mm}px;display:grid;place-items:center;color:#eef7f1;font:500 12px var(--f-mono)">신용카드 85.6 × 54</div>
-      <div style="position:absolute;left:${pad * 3 + pw + cardW}px;bottom:${pad}px;width:${coin}px;height:${coin}px;border:1.5px dashed #eef7f1;border-radius:50%;display:grid;place-items:center;color:#eef7f1;font:500 10px var(--f-mono)">500원</div>
-      <div style="position:absolute;left:${pad}px;top:8px;color:#eef7f1;font:600 12px var(--f-mono)">${esc(it.name)} 정면 · 1:${S.N} · ${fmt(w / S.N, 1)} × ${fmt(hh / S.N, 1)} mm (실제 크기)</div></div>`;
+    const at = (x, y, w, hgt) => `left:${x}px;${y == null ? '' : `bottom:${y}px;`}width:${w}px;height:${hgt}px`;
+    board.innerHTML = `<div class="lab__plate" style="width:${pw + cardW + coin + pad * 5}px;height:${H}px">
+      <div class="lab__item" style="${at(pad, pad, pw, ph)}">${svg.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ')}</div>
+      <div class="lab__card" style="${at(pad * 2 + pw, pad, cardW, cardH)};border-radius:${3.2 * mm}px">신용카드 85.6 × 54</div>
+      <div class="lab__coin" style="${at(pad * 3 + pw + cardW, pad, coin, coin)}">500원</div>
+      <div class="lab__caption" style="left:${pad}px">${esc(it.name)} 정면 · 1:${S.N} · ${dimsText([w, hh], S.N)} mm (실제 크기)</div></div>`;
+    go.setAttribute('href', `#item-${S.id}`);
     tbl.replaceChildren(...SCALES.map((s) => h('tr', { class: s.n === S.N ? 'is-on' : null }, h('td', { class: 'mono' }, s.label), h('td', { class: 'num' }, fmt(w / s.n, 1)), h('td', { class: 'num' }, fmt(d / s.n, 1)), h('td', { class: 'num' }, fmt(hh / s.n, 1)))));
   }
   // 고르기 → 보기 → 견주기 순서. 넓은 화면에서는 판이 왼쪽에 서고 고르기·표가 오른쪽에 쌓이며,
@@ -102,12 +106,12 @@ export function labPage(root) {
     h('div', { class: 'lab' },
       h('div', { class: 'panel ctl lab__ctl' },
         h('div', { class: 'ctl__row' }, h('span', {}, '가구'), h('label', { class: 'field' }, sel)),
-        h('div', { class: 'ctl__row' }, h('span', {}, '축척'), seg),
+        h('div', { class: 'ctl__row' }, h('span', {}, '축척'), scales.el),
         h('div', { class: 'ctl__row' }, h('span', {}, '화면 보정'), cal, h('p', { class: 'fineprint' }, '실제 신용카드를 화면의 점선 카드에 대고, 폭이 같아질 때까지 조절하세요. 한 번 맞추면 이 기기에 기억됩니다.'))),
       board,
       h('div', { class: 'lab__side' },
         h('div', { class: 'tablewrap' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['축척', '폭', '깊이', '높이 (mm)'].map((x, i) => h('th', { class: i ? 'num' : null, scope: 'col' }, x)))), tbl)),
-        h('a', { class: 'btn btn--mat', href: '#home', onclick: (e) => { e.preventDefault(); location.hash = `#item-${S.id}`; } }, '이 가구 만들러 가기'))));
+        go)));
   root.append(page);
   draw();
   document.title = '스케일 랩 — MINIATYR';

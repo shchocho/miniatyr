@@ -305,4 +305,3 @@ export function binTable(k, s) {
   ]);
 }
 
-export { roundedRect, circlePts, knob };

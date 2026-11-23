@@ -527,4 +527,3 @@ export function coatRail(k, { w = 1200, R, mats = ['fab-navy', 'fab-terracotta',
   }
 }
 
-export { roundedRect, rect };

@@ -182,4 +182,3 @@ export function frameArmchair(k, s) {
   ]);
 }
 
-export { spread };

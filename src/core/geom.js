@@ -447,18 +447,6 @@ export function orientedMesh(p, detail = 0) {
   return out;
 }
 
-export function worldPoints(p, mesh, offset) {
-  const o = offset ? V.add(p.pos, offset) : p.pos;
-  return mesh.v.map((q) => [q[0] + o[0], q[1] + o[1], q[2] + o[2]]);
-}
-
-/** 삼각형 목록(Float 좌표)으로 변환 — STL/OBJ 내보내기용. */
-export function toTriangles(mesh) {
-  const tris = [];
-  for (const face of mesh.f) for (const t of triangulate(mesh.v, face)) tris.push(t);
-  return tris;
-}
-
 // ---------------------------------------------------------------- profile helpers (빌더에서 사용)
 
 /** 둥근 모서리 사각 윤곽. */

@@ -361,4 +361,3 @@ export function hoopChair(k, s) {
   k.flow(CHAIR_FLOW);
 }
 
-export { circlePts };

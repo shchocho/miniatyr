@@ -3,17 +3,18 @@
 // 카메라가 벽 뒤로 가면 그 벽은 낮게 잘라(컷어웨이) 방 안이 늘 보이게 한다.
 
 import * as THREE from '../../vendor/three.module.min.js';
-import { MaterialLib, patchShaderChunks } from './materials.js';
-import { mergedGroup, decorGroup, disposeGroup } from './merge.js';
+import { MaterialLib, patchShaderChunks, iblHook } from './materials.js';
+import { mergedGroup, decorGroup } from './merge.js';
 import { RealAssets } from './real.js';
 import { studioEnv, ENV_LEVEL, KEY_DIR } from './stage.js';
 import { radialAlpha } from './textures.js';
 import { layoutShowroom, modelOf, WALL_T } from '../data/rooms.js';
 import { styleModel } from '../core/styling.js';
+import { clamp } from '../core/math.js';
+import { MAT, TAPE_YELLOW } from '../data/palette.js';
 
 const D2R = Math.PI / 180;
 const STUB = 0.05; // 잘린 벽의 남는 높이 비율
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Showroom {
   constructor(host, opts = {}) {
@@ -43,7 +44,7 @@ export class Showroom {
     // 실물 재질 사진·스캔 소품이 도착하면 다시 그린다. 저사양에서는 무거운 스캔 모델을 쓰지 않는다.
     const redraw = () => this.invalidate();
     this.lib.onChange = redraw; this._redraw = redraw;
-    this.assets = this.low ? null : new RealAssets({ lite: true, hook: (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uIblDiffuse = this.ibl; }; return m; } });
+    this.assets = this.low ? null : new RealAssets({ lite: true, hook: iblHook(this.ibl) });
     this.envRT = studioEnv(r);
     this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = ENV_LEVEL * 0.8;
     this.keyDir = new THREE.Vector3(...KEY_DIR).normalize();
@@ -57,10 +58,10 @@ export class Showroom {
     this.aoMats = [0.1, 0.19, 0.3].map((opacity) => new THREE.MeshBasicMaterial({ color: 0x0b0f0d, alphaMap: rad, transparent: true, opacity, depthWrite: false }));
     this.glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb46e').multiplyScalar(0.15), map: rad, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
     this.quad = new THREE.PlaneGeometry(1, 1); this.quad.rotateX(-Math.PI / 2);
-    this.tile = new THREE.Mesh(this.quad, new THREE.MeshBasicMaterial({ color: '#f4c430', transparent: true, opacity: 0.9, depthWrite: false }));
+    this.tile = new THREE.Mesh(this.quad, new THREE.MeshBasicMaterial({ color: TAPE_YELLOW, transparent: true, opacity: 0.9, depthWrite: false }));
     this.tile.visible = false; this.tile.renderOrder = 1; this.scene.add(this.tile);
     this.pinGeo = new THREE.ConeGeometry(70, 190, 14); this.pinGeo.rotateX(Math.PI); this.pinGeo.translate(0, 95, 0);
-    this.pinMat = new THREE.MeshBasicMaterial({ color: '#f4c430' });
+    this.pinMat = new THREE.MeshBasicMaterial({ color: TAPE_YELLOW });
     this.pins = new THREE.Group(); this.scene.add(this.pins);
 
     this._ground();
@@ -107,14 +108,14 @@ export class Showroom {
     const cw = Math.round(W * s), ch = Math.round(D * s), cv = document.createElement('canvas');
     cv.width = cw; cv.height = ch;
     const g = cv.getContext('2d');
-    g.fillStyle = '#2c6b58'; g.fillRect(0, 0, cw, ch);
+    g.fillStyle = MAT.green; g.fillRect(0, 0, cw, ch);
     const X = (x) => (x + W / 2) * s, Z = (z) => (z + D / 2) * s, m = 600;
-    g.strokeStyle = '#e0f0e6';
+    g.strokeStyle = MAT.line;
     for (let x = -W / 2 + m; x <= W / 2 - m + 1; x += 120) { const major = Math.round(x + W / 2 - m) % 600 === 0; g.globalAlpha = major ? 0.4 : 0.12; g.lineWidth = major ? 1.3 : 1; g.beginPath(); g.moveTo(X(x), Z(-D / 2 + m)); g.lineTo(X(x), Z(D / 2 - m)); g.stroke(); }
     for (let z = -D / 2 + m; z <= D / 2 - m + 1; z += 120) { const major = Math.round(z + D / 2 - m) % 600 === 0; g.globalAlpha = major ? 0.4 : 0.12; g.lineWidth = major ? 1.3 : 1; g.beginPath(); g.moveTo(X(-W / 2 + m), Z(z)); g.lineTo(X(W / 2 - m), Z(z)); g.stroke(); }
     g.globalAlpha = 0.85; g.lineWidth = 2; g.strokeRect(X(-W / 2 + m), Z(-D / 2 + m), (W - 2 * m) * s, (D - 2 * m) * s);
     // 방 이름: 열린 앞쪽 매트 위에 인쇄
-    g.fillStyle = '#e8f5ee'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = MAT.label; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const r of this.layout.rooms) {
       const x = r.x + r.w / 2, z = r.z + r.d + 620;
       g.globalAlpha = 0.95; g.font = `700 ${Math.round(400 * s)}px "IBM Plex Sans KR", sans-serif`;
@@ -126,8 +127,8 @@ export class Showroom {
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
     this.matTex = tex;
-    const hook = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uIblDiffuse = this.ibl; }; return m; };
-    const top = hook(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 })), edge = hook(new THREE.MeshStandardMaterial({ color: '#27594a', roughness: 0.9 }));
+    const hook = iblHook(this.ibl);
+    const top = hook(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 })), edge = hook(new THREE.MeshStandardMaterial({ color: MAT.edge, roughness: 0.9 }));
     const mat = new THREE.Mesh(new THREE.BoxGeometry(W, 36, D), [edge, edge, top, edge, edge, edge]);
     mat.position.y = -40 - 18; mat.receiveShadow = true; mat.castShadow = true;
     this.deskMat = hook(new THREE.MeshStandardMaterial({ color: '#d2d6d2', roughness: 0.95 }));
@@ -307,7 +308,6 @@ export class Showroom {
     el.addEventListener('dblclick', (e) => { const i = this._pick(e.clientX, e.clientY); if (i >= 0) this.flyTo(i); });
     el.addEventListener('keydown', (e) => {
       const k = e.key, step = 90;
-      this._moved = true;
       if (k === 'ArrowLeft') panBy(step, 0); else if (k === 'ArrowRight') panBy(-step, 0); else if (k === 'ArrowUp') panBy(0, step); else if (k === 'ArrowDown') panBy(0, -step);
       else if (k === '+' || k === '=') this.goal.dist = Math.max(this.minDist, this.goal.dist * 0.85); else if (k === '-') this.goal.dist = Math.min(this.maxDist, this.goal.dist * 1.18);
       else if (k === 'q' || k === 'Q') this.goal.theta -= 0.2; else if (k === 'e' || k === 'E') this.goal.theta += 0.2;
@@ -315,6 +315,8 @@ export class Showroom {
       else if (k === 'PageDown' || k === 'PageUp') { const n = this.rooms.length, cur = this._nearRoom(); this.flyToRoom((cur + (k === 'PageDown' ? 1 : n - 1)) % n); e.preventDefault(); return; }
       else if (k === 'Enter') { const i = this.focus >= 0 ? this.focus : this._nearest(); if (i >= 0) this.onOpen(this.slots[i].it); return; }
       else return;
+      // 움직이는 키만 '사용자가 옮겼다'로 친다(Tab 등 다른 키로 창 크기 맞춤이 멈추지 않게)
+      this._moved = true;
       e.preventDefault();
       this.setFocus(this._nearest(this.goal.x, this.goal.z));
       this.invalidate();
@@ -470,4 +472,3 @@ export class Showroom {
   }
 }
 
-export { disposeGroup };

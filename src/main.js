@@ -49,8 +49,8 @@ function openPalette() {
     results = (q ? CATALOG.filter((it) => searchText(it).includes(q)) : CATALOG).slice(0, 40);
     sel = Math.min(sel, Math.max(0, results.length - 1));
     ul.replaceChildren(...(results.length ? results.map((it, i) => h('li', { role: 'option', id: `pal-o-${i}`, 'aria-selected': String(i === sel), onclick: () => go(it) },
-      h('img', { src: thumb(it.id), alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, it.name), h('span', {}, `${it.ko} ${it.type}`)), h('span', { class: 'mono', style: { fontSize: 'var(--t-xs)', color: 'var(--ink-3)' } }, `No.${no3(it.no)}`)))
-      : [h('li', { role: 'presentation', style: { display: 'block', padding: '18px', color: 'var(--ink-3)' } }, '찾는 가구가 없습니다. 다른 이름으로 찾아보세요.')]));
+      h('img', { src: thumb(it.id), alt: '', loading: 'lazy' }), h('span', {}, h('b', {}, it.name), h('span', {}, `${it.ko} ${it.type}`)), h('span', { class: 'mono' }, `No.${no3(it.no)}`)))
+      : [h('li', { role: 'presentation', class: 'pal__empty' }, '찾는 가구가 없습니다. 다른 이름으로 찾아보세요.')]));
     const cur = ul.querySelector('[aria-selected="true"]');
     if (cur) { cur.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', cur.id); } else input.removeAttribute('aria-activedescendant');
   };

@@ -1,6 +1,8 @@
 // textures.js — 절차적 텍스처(나뭇결·직물·미세 요철·커팅 매트). 외부 이미지 없이 캔버스로 만든다.
 
 import * as THREE from '../../vendor/three.module.min.js';
+import { clamp, smoothstep, hexRgb } from '../core/math.js';
+import { MAT } from '../data/palette.js';
 
 // ---------------------------------------------------------------- noise
 function makeNoise(seed = 1) {
@@ -25,10 +27,7 @@ function makeNoise(seed = 1) {
   return { n2, fbm, rnd };
 }
 
-const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 function tex(cv, { srgb = false, repeat = true, mirror = false, aniso = 8 } = {}) {
   const t = new THREE.CanvasTexture(cv);
@@ -85,11 +84,11 @@ function woodGrain(sp) {
         kd = Math.max(kd, Math.exp(-(r * r) / (kn.r * kn.r * 0.28)));
       }
       const fr = t - Math.floor(t);
-      const g = Math.pow(fr, S.sharp) * (1 - smooth(0.93, 1, fr));
+      const g = Math.pow(fr, S.sharp) * (1 - smoothstep(0.93, 1, fr));
       const fib = fbm(u * 26, v * 190, 2);
       const streak = fbm(u * 1.2 + 9.1, v * 14 + 3.3, 2);
       let pore = 0;
-      if (S.pores) { const pn = fbm(u * 60 + 31, v * 420 + 7, 1); pore = smooth(0.72, 0.9, pn) * S.pores * (0.4 + g); }
+      if (S.pores) { const pn = fbm(u * 60 + 31, v * 420 + 7, 1); pore = smoothstep(0.72, 0.9, pn) * S.pores * (0.4 + g); }
       const val = clamp(S.ring * g + S.fiber * (fib - 0.5) + S.streak * (streak - 0.5) * 0.6 + 0.3 + pore * 0.5 + kd * 0.9);
       k[y * W + x] = val;
       hmap[y * W + x] = 1 - (g * 0.5 + fib * 0.35 + pore * 0.8 + kd * 0.3);
@@ -105,7 +104,7 @@ export function woodTextures(def) {
   const key = `${def.sp}|${def.c}|${def.c2}`;
   if (woodCache.has(key)) return woodCache.get(key);
   const { k, hmap, W, H } = woodGrain(def.sp);
-  const a = hex(def.c), b = hex(def.c2);
+  const a = hexRgb(def.c), b = hexRgb(def.c2);
   const cv = canvas(W, H), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), d = img.data;
   const rc = canvas(W, H), rctx = rc.getContext('2d'), rimg = rctx.createImageData(W, H), rd = rimg.data;
   for (let i = 0; i < W * H; i++) {
@@ -134,7 +133,7 @@ export function floorTextures(def) {
   if (floorCache.has(key)) return floorCache.get(key);
   const style = FLOOR_MM[def.style] ? def.style : 'plank', mm = FLOOR_MM[style];
   const W = 1024, H = Math.round((W * mm[1]) / mm[0]), px = W / mm[0];
-  const a = hex(def.c), b = hex(def.c2), { rnd, fbm } = makeNoise(def.c.charCodeAt(1) * 7 + def.c2.charCodeAt(2) + style.length);
+  const a = hexRgb(def.c), b = hexRgb(def.c2), { rnd, fbm } = makeNoise(def.c.charCodeAt(1) * 7 + def.c2.charCodeAt(2) + style.length);
   const cv = canvas(W, H), g = cv.getContext('2d'), hv = canvas(W, H), hg = hv.getContext('2d');
   const mix = (t, k = 1) => `rgb(${a.map((v, i) => Math.round(clamp((v + (b[i] - v) * t) * k, 0, 255))).join(',')})`;
   hg.fillStyle = '#fff'; hg.fillRect(0, 0, W, H);
@@ -284,7 +283,7 @@ export function cuttingMatTexture() {
   if (matCache) return matCache;
   const S = 4, W = Math.round(MAT_MM[0] * S), H = Math.round(MAT_MM[1] * S), cv = canvas(W, H), ctx = cv.getContext('2d');
   const { fbm } = makeNoise(3);
-  ctx.fillStyle = '#2c6b58'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = MAT.green; ctx.fillRect(0, 0, W, H);
   // 얼룩은 작은 캔버스에 그려 확대해 얹는다(전체 픽셀 순회보다 훨씬 빠르다).
   const nz = canvas(160, 108), nx = nz.getContext('2d'), ni = nx.createImageData(160, 108);
   for (let i = 0; i < 160 * 108; i++) {
@@ -295,7 +294,7 @@ export function cuttingMatTexture() {
   ctx.globalAlpha = 0.16; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(nz, 0, 0, W, H);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   const m = 15 * S; // 여백
-  ctx.strokeStyle = 'rgba(224,240,230,0.9)'; ctx.fillStyle = 'rgba(224,240,230,0.92)';
+  ctx.strokeStyle = `rgba(${hexRgb(MAT.line)},0.9)`; ctx.fillStyle = `rgba(${hexRgb(MAT.line)},0.92)`;
   ctx.lineWidth = 1.6; ctx.strokeRect(m, m, W - 2 * m, H - 2 * m);
   ctx.font = `${Math.round(3.1 * S)}px ui-monospace, Menlo, Consolas, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (let mm = 0; mm <= MAT_MM[0] - 30; mm += 5) {
@@ -359,7 +358,7 @@ const viewCache = new Map();
 export function seasonView(id) {
   if (viewCache.has(id)) return viewCache.get(id);
   const W = 2048, H = 1024, cv = canvas(W, H), c = cv.getContext('2d'), { rnd, fbm } = makeNoise(41), hz = H * 0.62;
-  const rgba = (col, a) => `rgba(${hex(col).join(',')},${a})`;
+  const rgba = (col, a) => `rgba(${hexRgb(col).join(',')},${a})`;
   const fall = (stops, y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); c.fillStyle = g; c.fillRect(0, y0, W, y1 - y0); };
   const blob = (x, y, r, col, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
   // 능선: 잡음으로 흔들리는 윤곽 아래를 채운다

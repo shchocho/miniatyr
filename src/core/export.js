@@ -180,4 +180,3 @@ export function printability(list, minWall = 0.8) {
   return { ok: thin.length === 0, thin, minWall };
 }
 
-export { flatPiece, faceNormal };

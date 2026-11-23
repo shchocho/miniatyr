@@ -12,47 +12,15 @@ import { RealAssets } from './real.js';
 import { itemRoom } from '../data/rooms.js';
 import { styleModel } from '../core/styling.js';
 import { SEASONS } from '../data/seasons.js';
+import { lerp } from '../core/math.js';
+import { MAT, TAPE_YELLOW } from '../data/palette.js';
+import { fmt } from '../core/scale.js';
+import { FS_VERT, PRESENT_FRAG, OUTLINE_VERT, OUTLINE_FRAG, VIEW_VERT, VIEW_FRAG } from './shaders.js';
 
 const D2R = Math.PI / 180;
-const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const PRESENT_FRAG = `
-uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tL;
-uniform float uMix; uniform float uSplit; uniform float uExposure; uniform float uVignette; uniform float uOpaque;
-varying vec2 vUv;
-vec3 neutral(vec3 color){
-  const float sc = 0.76; const float ds = 0.15;
-  float x = min(color.r, min(color.g, color.b));
-  float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
-  color -= off;
-  float peak = max(color.r, max(color.g, color.b));
-  if (peak < sc) return color;
-  float d = 1.0 - sc;
-  float np = 1.0 - d * d / (peak + d - sc);
-  color *= np / peak;
-  float g = 1.0 - 1.0 / (ds * (peak - np) + 1.0);
-  return mix(color, vec3(np), g);
-}
-vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), c)); }
-float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main(){
-  vec4 a = texture2D(tA, vUv); vec4 b = texture2D(tB, vUv);
-  vec4 c = mix(a, b, uMix);
-  float al = mix(c.a, 1.0, uOpaque);
-  vec3 col = c.a > 0.0001 ? c.rgb / max(c.a, 0.0001) : vec3(0.0);
-  col = neutral(col * uExposure);
-  col = pow(col, vec3(1.04));
-  vec2 q = vUv - 0.5;
-  col *= 1.0 - uVignette * dot(q, q) * 1.5;
-  col = srgb(col) + (hash(gl_FragCoord.xy) - 0.5) / 255.0;
-  vec4 photo = vec4(col * al, al);
-  if (uSplit > 0.0 && vUv.x < uSplit) {
-    vec4 l = texture2D(tL, vUv);
-    photo = vec4(srgb(l.rgb), 1.0);
-  }
-  gl_FragColor = photo;
-}`;
-const OUTLINE_VERT = 'uniform float uT; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * uT, 1.0); }';
-const OUTLINE_FRAG = 'uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }';
+/** 유리·투명판·빛이 비치는 갓은 그림자를 드리우지 않는다. */
+const castsShadow = (p, mat) => !(mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6)) && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+const DIM_NAMES = ['폭', '깊이', '높이'];
 
 const VIEWS = { iso: [35, 66], front: [0, 86], side: [90, 86], back: [180, 80], top: [0, 3], hero: [-32, 72] };
 const LINE_THEMES = {
@@ -80,16 +48,6 @@ const KEY = { color: 0xfff6ec, k: 3.0, spread: 0.062 };
 // 룸: 키 라이트는 왼쪽 벽 창으로만 드는 빛이 된다. 색·세기·퍼짐은 계절 테마(SEASONS)가 정한다. amb·ibl: 그늘을 밝히는 보조광 몫
 const SUN = { amb: 0.7, ibl: 0.12 };
 const ROOM_DOF = 0.007; // 룸 첫 장의 조리개 반지름(카메라 거리 대비): 가구에 초점, 앞바닥과 뒷벽은 살짝 흐리게
-// 창밖 풍경: 세트장의 배경막처럼 창 뒤 1.5m 에 걸린 5×2.5m 그림을 시선으로 찾아 그린다(카메라가 움직이면 시차가 생기고, 얕은 심도에서는 흐려진다)
-const VIEW_VERT = 'varying vec3 vW; varying vec3 vC; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vC = modelMatrix[3].xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-const VIEW_FRAG = `
-uniform sampler2D tV; uniform float uK; varying vec3 vW; varying vec3 vC;
-void main(){
-  vec3 d = normalize(vW - cameraPosition);
-  vec3 p = vW + d * (1500.0 / max(0.12, -d.x)) - vC;
-  gl_FragColor = vec4(texture2D(tV, vec2(0.5 + p.z / 5000.0, 0.6 + p.y / 2500.0)).rgb * uK, 1.0);
-}`;
-const mix = (a, b, t) => a + (b - a) * t;
 
 /** 소프트박스 스튜디오를 PMREM 환경맵으로 굽는다(렌더러마다 하나씩 필요). */
 export function studioEnv(renderer) {
@@ -164,7 +122,7 @@ export class Stage {
     this.meshes = new Map();
     this.R = 1000;
     this.center = new THREE.Vector3();
-    this.theme = { bg: '#efeee9', dark: false };
+    this.theme = { dark: false };
     this.lineTheme = 'blueprint';
     this.style = 'photo';
     this.split = 0;
@@ -213,8 +171,8 @@ export class Stage {
   }
 
   _buildLights() {
-    this.keyDir = new THREE.Vector3(-0.52, 0.62, 0.52).normalize();
-    const k = (this.key = new THREE.DirectionalLight(0xfff6ec, 3.0));
+    this.keyDir = new THREE.Vector3(...KEY_DIR).normalize();
+    const k = (this.key = new THREE.DirectionalLight(KEY.color, KEY.k));
     k.castShadow = true; k.shadow.mapSize.set(2048, 2048); k.shadow.bias = -0.0005; k.shadow.radius = 3.2;
     const d = (this.dome = new THREE.DirectionalLight(0xfafbff, 0));
     d.castShadow = true; d.shadow.mapSize.set(1024, 1024); d.shadow.bias = -0.0008; d.shadow.radius = 2;
@@ -278,8 +236,8 @@ export class Stage {
     this.glassEdge = new THREE.LineBasicMaterial({ color: '#8fb8a8', transparent: true, opacity: 0.75 });
     this.fillMat = new THREE.MeshBasicMaterial({ color: '#1a4a7c', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.lineMat = new THREE.LineBasicMaterial({ color: '#eaf3fb' });
-    this.hiMat = new THREE.MeshBasicMaterial({ color: '#f4c430', transparent: true, opacity: 0.34, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.stepMat = new THREE.MeshBasicMaterial({ color: '#f4c430', transparent: true, opacity: 0.2, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.hiMat = new THREE.MeshBasicMaterial({ color: TAPE_YELLOW, transparent: true, opacity: 0.34, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.stepMat = new THREE.MeshBasicMaterial({ color: TAPE_YELLOW, transparent: true, opacity: 0.2, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
 
   _targets(w, h) {
@@ -306,7 +264,7 @@ export class Stage {
   setTheme(theme) {
     this.theme = { ...this.theme, ...theme };
     if (this.dimLines) this.dimLines.material.color.set(this.theme.dark ? DIM_COLOR.dark : DIM_COLOR.light);   // 치수선: 강조색
-    if (this.coveMat) this.coveMat.color.set(this.theme.cove || (this.theme.dark ? '#2b2b28' : '#dad8d0'));
+    if (this.coveMat) this.coveMat.color.set(this.theme.dark ? '#2b2b28' : '#dad8d0');
     this.invalidate();
   }
 
@@ -326,8 +284,7 @@ export class Stage {
       const mat = this.lib.get(materialKey(p.role, finish));
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
-      const glass = mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6);
-      mesh.castShadow = !glass && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+      mesh.castShadow = castsShadow(p, mat);
       mesh.receiveShadow = true;
       mesh.userData.part = p;
       if (mat.transparent) mesh.renderOrder = 2;
@@ -363,8 +320,7 @@ export class Stage {
     for (const [, mesh] of this.meshes) {
       const p = mesh.userData.part, mat = this.lib.get(materialKey(p.role, finish));
       mesh.material = mat;
-      const glass = mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6);
-      mesh.castShadow = !glass && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+      mesh.castShadow = castsShadow(p, mat);
     }
     if (this.roomOn) this._layoutSet(); // 벽 색과 쿠션 색은 마감을 따라간다
     this.shadowDirty = true;
@@ -399,7 +355,7 @@ export class Stage {
   _mood() {
     const a = SEASONS[this.season], b = SEASONS.spring, t = this.roomSink || 0;
     const col = (k) => new THREE.Color(a[k][0]).multiplyScalar(a[k][1]).lerp(new THREE.Color(b[k][0]).multiplyScalar(b[k][1]), t);
-    return { sun: col('sun'), spread: mix(a.sun[2], b.sun[2], t), sky: col('sky'), skyK: mix(a.sky[1], b.sky[1], t), fill: col('fill'), exposure: mix(a.exposure, b.exposure, t) };
+    return { sun: col('sun'), spread: lerp(a.sun[2], b.sun[2], t), sky: col('sky'), skyK: lerp(a.sky[1], b.sky[1], t), fill: col('fill'), exposure: lerp(a.exposure, b.exposure, t) };
   }
 
   /** 배경을 바꾼다: 'studio' = 무한 호리존, 'room' = 벽·바닥·소품이 있는 방 한 귀퉁이. */
@@ -414,7 +370,7 @@ export class Stage {
 
   setMini(on, N = this.N) {
     this.mini = !!on; this.N = N;
-    if (this.autoDof !== false) this.dof = this.mini ? 0.007 : 0;
+    this.dof = this.mini ? 0.007 : 0;
     this._layoutSet();
     this._dimsText();
     this.shadowDirty = true;
@@ -554,7 +510,7 @@ export class Stage {
       const mw = MAT_MM[0] * k * N, md = MAT_MM[1] * k * N, mt = 3 * N;
       const tex = cuttingMatTexture();
       const top = withIbl(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }));
-      const edge = withIbl(new THREE.MeshStandardMaterial({ color: '#27594a', roughness: 0.9 }));
+      const edge = withIbl(new THREE.MeshStandardMaterial({ color: MAT.edge, roughness: 0.9 }));
       const mat = new THREE.Mesh(new THREE.BoxGeometry(mw, mt, md), [edge, edge, top, edge, edge, edge]);
       mat.position.set(this.center.x, -mt / 2, this.center.z + md * 0.06);
       mat.receiveShadow = true; mat.castShadow = true;
@@ -690,17 +646,16 @@ export class Stage {
     // 각 치수선의 양 끝: 선이 화면에서 점처럼 접히는 시점(정면에서 본 깊이, 위에서 본 높이)에는 숫자를 감춘다
     this.dimEnds = [[new THREE.Vector3(x0, y0, z1 + o), new THREE.Vector3(x1, y0, z1 + o)], [new THREE.Vector3(x1 + o, y0, z0), new THREE.Vector3(x1 + o, y0, z1)], [new THREE.Vector3(x0 - o, y0, z1), new THREE.Vector3(x0 - o, y1, z1)]];
     this.labelBox.innerHTML = '';
-    this.dimLabels = ['폭', '깊이', '높이'].map(() => { const el = document.createElement('span'); el.className = 'stage-dim'; this.labelBox.appendChild(el); return el; });
+    this.dimLabels = DIM_NAMES.map(() => { const el = document.createElement('span'); el.className = 'stage-dim'; this.labelBox.appendChild(el); return el; });
     this.labelBox.hidden = !this.dimsOn;
     this._dimsText();
   }
 
   _dimsText() {
     if (!this.model || !this.dimLabels.length) return;
-    const s = this.model.bbox.size, vals = [s[0], s[2], s[1]], names = ['폭', '깊이', '높이'];
-    const f = (v) => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+    const s = this.model.bbox.size, vals = [s[0], s[2], s[1]];
     this.dimLabels.forEach((el, i) => {
-      el.textContent = this.mini ? `${names[i]} ${f(vals[i] / this.N)} mm` : `${names[i]} ${f(vals[i] / 10)} cm`;
+      el.textContent = this.mini ? `${DIM_NAMES[i]} ${fmt(vals[i] / this.N, 1)} mm` : `${DIM_NAMES[i]} ${fmt(vals[i] / 10, 1)} cm`;
     });
   }
 
@@ -849,7 +804,7 @@ export class Stage {
     let moving = false;
     for (const key of ['theta', 'phi', 'dist']) { const d = g[key] - c[key]; if (Math.abs(d) > (key === 'dist' ? this.R * 0.0006 : 0.0004)) { c[key] += d * k; moving = true; } else c[key] = g[key]; }
     if (c.target.distanceToSquared(g.target) > this.R * this.R * 1e-7) { c.target.lerp(g.target, k); moving = true; } else c.target.copy(g.target);
-    this._placeCamera(0, 0);
+    this._placeCamera();
     return moving || this.autoRotate;
   }
 
@@ -1064,7 +1019,10 @@ export class Stage {
     this.lib.dispose(); this.assets.dispose();
     for (const k of ['rtA', 'rtS', 'rtB', 'rtL']) if (this[k]) this[k].dispose();
     this.envRT.dispose();
+    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    for (const m of [this.coveMat, this.presentMat, this.outlineMat, this.glassEdge, this.fillMat, this.lineMat, this.hiMat, this.stepMat, this.dimLines.material, this.postQuad.geometry]) if (m) m.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove(); this.labelBox.remove(); if (this.callBox) this.callBox.remove();
   }
 }

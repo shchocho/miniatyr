@@ -1,4 +1,4 @@
-// dom.js — DOM 헬퍼, 아이콘, 토스트, 3D 틸트, 저장소, 파일 저장.
+// dom.js — DOM 헬퍼, 아이콘, 토스트, 저장소, 파일 저장.
 import { DEFAULT_PRINTER, printerId, layerMode } from '../data/printers.js';
 
 export function h(tag, attrs, ...kids) {
@@ -17,8 +17,6 @@ export function h(tag, attrs, ...kids) {
   return el;
 }
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const $ = (sel, root = document) => root.querySelector(sel);
-export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
@@ -56,7 +54,24 @@ const P = {
 export function icon(name, cls) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${P[name] || ''}</svg>`;
 }
-export const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="var(--mat)"/><path d="M6 11h20M6 16h20M6 21h20M11 6v20M16 6v20M21 6v20" stroke="rgba(236,246,241,.28)" stroke-width="1"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" fill="var(--tape)" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/><path d="m9 12 7 4 7-4M16 16v8" fill="none" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+/**
+ * 버튼 하나만 눌려 있는 세그먼트. items: [[value, 글자, 추가 속성?], …] → { el, set(value) }.
+ * 눌림 표시는 value 로 맞춘다(보이는 글자로 찾지 않는다: 문구를 바꿔도 깨지지 않게).
+ */
+export function seg(items, { label, value, mono = false, base = 'seg', cls = '', onSelect } = {}) {
+  const el = h('div', { class: [base, mono ? 'seg--mono' : '', cls].filter(Boolean).join(' '), role: 'group', 'aria-label': label },
+    items.map(([v, text, attrs]) => h('button', { type: 'button', ...attrs, dataset: { v: String(v) }, 'aria-pressed': String(v === value), onclick: () => { set(v); if (onSelect) onSelect(v); } }, text)));
+  function set(v) { for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); }
+  return { el, set };
+}
+/** 안내 상자: 아이콘 + 글. html 은 이미 이스케이프한 문자열이어야 한다. */
+export const note = (html, { warn = false } = {}) => h('div', { class: warn ? 'note note--warn' : 'note', html: `${icon(warn ? 'warn' : 'info')}<span>${html}</span>` });
+/** 전체 화면 켜고 끄기(지원하지 않는 기기에서는 아무 일도 하지 않는다). */
+export function toggleFullscreen(el) {
+  (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen())?.catch?.(() => {});
+}
+
+export const LOGO ='<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="var(--mat)"/><path d="M6 11h20M6 16h20M6 21h20M11 6v20M16 6v20M21 6v20" stroke="rgba(236,246,241,.28)" stroke-width="1"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" fill="var(--tape)" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/><path d="m9 12 7 4 7-4M16 16v8" fill="none" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 
 // ---------------------------------------------------------------- 토스트
 let toastBox = null;
@@ -97,17 +112,15 @@ function sanitize(raw) {
 }
 let state = { ...DEF, items: {} };
 try { const raw = localStorage.getItem(KEY); if (raw) state = sanitize(JSON.parse(raw)); } catch { /* 저장소를 쓸 수 없으면 기본값으로 동작 */ }
-const subs = new Set();
 export const store = {
   get: (k) => state[k],
-  set(k, v) { state[k] = v; this.save(); subs.forEach((f) => f(k, v)); },
+  set(k, v) { state[k] = v; this.save(); },
   item(id) { return state.items[id] || {}; },
   setItem(id, patch) { state.items[id] = { ...(state.items[id] || {}), ...patch }; this.save(); },
   dropItem(id) { delete state.items[id]; this.save(); },
   all: () => state,
   replace(next) { state = sanitize(next); this.save(); },
   save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 무시 */ } },
-  on(f) { subs.add(f); return () => subs.delete(f); },
 };
 
 // ---------------------------------------------------------------- 파일 저장

@@ -4,6 +4,7 @@
 import { projectParts, projectionSVG, VIEWS, isoView } from './project.js';
 import { cutList, nest, flatPiece } from './cutlist.js';
 import { fmt } from './scale.js';
+import { round2 as r } from './math.js';
 
 export const PAGE = { w: 297, h: 210 };
 export const SHEET_STYLES = {
@@ -13,7 +14,6 @@ export const SHEET_STYLES = {
 };
 const MONO = "'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace";
 const SANS = "'IBM Plex Sans KR','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif";
-const r = (x) => Math.round(x * 100) / 100;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function txt(x, y, s, o = {}) {

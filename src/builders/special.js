@@ -205,14 +205,6 @@ export function bistroSet(k, s) {
   ]);
 }
 
-/** 어린이 테이블 + 의자 2개(LÄTT). */
-export function kidsSet(k, s, tableFn, chairFn) {
-  tableFn();
-  k.ph('set', '의자');
-  k.at([-s.w * 0.24, 0, s.d / 2 + 190], 180, chairFn);
-  k.at([s.w * 0.24, 0, -s.d / 2 - 190], 0, chairFn);
-}
-
 // ---------------------------------------------------------------- 조명·거울
 
 const LAMP_FLOW = [
@@ -312,4 +304,3 @@ export function standingMirror(k, s) {
   ]);
 }
 
-export { stripProfile, arcPts, knob };

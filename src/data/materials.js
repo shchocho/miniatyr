@@ -82,7 +82,15 @@ export function materialOf(role, finish) {
   return { key, ...(MATERIALS[key] || MATERIALS.white) };
 }
 
-export const MATERIAL_NAMES = {
-  wood: '원목·무늬목', paint: '도장', metal: '금속', coat: '분체 도장 금속', glass: '유리', mirror: '거울', fabric: '원단', leather: '가죽',
-  mesh: '망사', plastic: '플라스틱', paper: '종이', opal: '유백 유리', pegboard: '타공판', emit: '발광', leaf: '잎', matte: '무광 도장', floor: '바닥재',
-};
+/** 마감 견본 색: 그 마감에서 가장 넓게 보이는 재질의 색. */
+export function swatchColor(finish) {
+  const m = finish.map, key = m.body || m.fabric || m.plastic || m.frame || m.top || Object.values(m)[0];
+  return (MATERIALS[key] || {}).c || '#ccc';
+}
+
+/** 3D 가 없을 때 그리는 SVG 등각도의 부품 칠(워크벤치 대체 화면·점검용 시트가 함께 쓴다). */
+export function materialSvgStyle(role, finish) {
+  const m = materialOf(role, finish);
+  return m.t === 'glass' ? { fill: m.c, fo: 0.3, stroke: '#35504a', shade: true } : { fill: m.c, stroke: '#1b2420', shade: true };
+}
+
