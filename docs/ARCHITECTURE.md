@@ -30,8 +30,23 @@
 | `core/cutlist.js` | 부품 묶기, 선반식(FFDH) 배치, 1D 절단 계획 | kit, scale |
 | `core/sheets.js` | A4 제도 시트 SVG(표제란·치수선·부품표·템플릿·조립도) | project, cutlist |
 | `core/export.js` | STL·OBJ·DXF·CSV, 무압축 ZIP, JPEG 묶음 PDF | geom, cutlist |
-| `three/*` | 절차적 텍스처, PBR 재질, 렌더 파이프라인 | three.js, core |
+| `core/math.js` | 작은 수학 함수(clamp·lerp·ease·smoothstep·round2·hexRgb) | 없음 |
+| `data/palette.js` | 3D·SVG·캔버스가 함께 쓰는 고정 색(커팅 매트, 노란 테이프) | 없음 |
+| `three/*` | 절차적 텍스처, PBR 재질, 렌더 파이프라인(셰이더 원문은 `three/shaders.js`) | three.js, core |
 | `ui/*` | 화면과 상호작용 | 위 전부 |
+
+`ui/` 는 화면 하나를 여러 파일로 나눴다. 파일 하나가 200줄을 넘지 않게 한다.
+
+| 화면 | 파일 | 맡는 일 |
+| --- | --- | --- |
+| 홈 | `home.js` | 이야기와 컬렉션을 잇는다 |
+| | `story.js` | 스크롤에 맞춰 실물 → 분해도 → 삼면도 → 평면 → 미니어처로 바뀌는 3D 이야기 |
+| | `collection.js` | 100종 격자 · 크기 비교 · 3D 쇼룸, 분류·검색·정렬 |
+| 워크벤치 | `item.js` | 뼈대와 상태(B), 모델 다시 짓기, 3D 연결, 탭 끝의 "다음 단계" |
+| | `bench-viewer.js` | 왼쪽 뷰어: 실물/미니어처, 치수·소품·조명, 분해·도면선 |
+| | `bench-tabs.js` | 오른쪽 탭 다섯 개: 개요 · 도면 · 재단 · 조립 · 내보내기 |
+| | `sheetview.js` | 도면 시트 끌기·확대(마우스·두 손가락·키보드) |
+| 공통 | `dom.js` | `h()` 요소 만들기, 저장소, 토스트, `seg()` 단추 묶음, `note()` 안내 |
 
 `core/`·`builders/`·`data/` 는 DOM과 three.js에 의존하지 않아 Node에서 그대로 테스트한다.
 
@@ -79,7 +94,7 @@ rooms.js ── 방 16개: 가구 자리 + 벽·바닥·러그·창·그림 ─�
 
 ## 트레이드오프
 
-- **빌드 없음 vs 번들**: 모듈 요청 수는 늘지만 실행·배포가 단순하다. three.js는 한 파일로 벤더링했다.
+- **빌드 없음 vs 번들**: 모듈 요청 수는 늘지만 실행·배포가 단순하다. three.js(0.187.0)는 공식 빌드 두 파일(`three.module.js` + `three.core.js`)을 esbuild로 줄여 `vendor/`에 두었다. 0.188 이후는 환경광 셰이더 패치(`iblIrradiance`)가 깨지므로 올리기 전에 `three/materials.js`의 패치 대상 문자열을 먼저 확인한다.
 - **절차적 텍스처 vs 이미지**: 첫 로딩에 CPU를 쓰지만 외부 자산이 없고 마감 색을 자유롭게 바꾼다.
 - **누적 렌더 vs 실시간 후처리(SSAO 등)**: 정지 화면 품질이 높고 움직일 때 비용이 없다. 대신 회전 중에는 그림자가 단순하다.
 - **썸네일 사전 렌더**: 저장소가 5MB 커지지만 컬렉션이 즉시 뜨고 휴대폰 GPU를 쓰지 않는다.
@@ -92,6 +107,7 @@ rooms.js ── 방 16개: 가구 자리 + 벽·바닥·러그·창·그림 ─�
 | 단위(많음, 빠름) | 138개 모델 생성·치수 오차, 메시가 닫혔는지, 재단 수량·배치 겹침, 투영 치수, 시트 SVG, STL·ZIP·PDF 형식 | `npm test` (Node 내장 러너) |
 | 단위(룸 세트) | 쇼룸 배치(100개가 한 번씩, 겹침·벽 밖 없음), 소품 재질 키·메시, 스타일링이 결정적이고 재단표를 바꾸지 않는지, 칸 찾기(책장·서랍장·둥근 상판) | `tests/rooms.test.mjs` |
 | 화면 점검(적음) | 다섯 화면이 오류·가로 넘침 없이 뜨는지, 실사 렌더 결과, 소품·스타일링·평면 배치 | `tools/ui-shot.mjs`, `tools/montage.mjs`, `tools/props-sheet.mjs`, `tools/styled-sheet.mjs`, `tools/room-plan.mjs` (Playwright) |
+| 눌러 보기(스모크) | 홈·컬렉션·워크벤치 탭·도면 확대·재단표·조립 체크·층 높이·스케일 랩·내 공방을 실제로 눌러 상태가 바뀌는지, 콘솔 오류가 없는지 | `node tools/smoke.mjs [폭] [높이]` (Playwright, 실패하면 종료 코드 1) |
 
 커버하지 않는 것: 실제 GPU별 렌더 차이, 인쇄 배율(사용자가 50mm 눈금으로 확인).
 

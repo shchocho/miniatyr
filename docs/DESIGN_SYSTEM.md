@@ -26,7 +26,7 @@
 | | `--mat` `--mat-text` `--mat-soft` `--on-mat` | 강조: 선택·진행·포커스·링크, 옅은 강조 바탕 |
 | | `--tape` `--on-tape` | 3D 위의 표시와 배지: 잉크 칩(이전의 노란 테이프 자리) |
 | | `--ok` `--warn` `--bad` | 상태색(강조색과 분리, 늘 글자·아이콘과 함께) |
-| | `--board` | 스케일 랩의 실제 크기 눈금판(커팅 매트 녹색, 강조색을 따라가지 않는다) |
+| | `--board` `--on-board` `--board-line` | 스케일 랩의 실제 크기 눈금판(커팅 매트 녹색, 강조색을 따라가지 않는다)과 그 위 글자·눈금선 |
 | 글자 | `--f-body`(=`--f-display`) · `--f-mono` | 한 가족 + 고정폭 |
 | 크기 | `--t-xs` … `--t-3xl` | 0.75rem → 최대 4.5rem |
 | 간격 | `--s1` … `--s8` | 4px 기준 |
@@ -41,12 +41,12 @@
 | --- | --- | --- | --- |
 | `.btn` 버튼 | `--mat`(주 행동, 잉크) `--ghost` `--icon` `--sm` `--lg` | hover(바탕 바뀜) · active(0.98) · `aria-pressed`(잉크) · disabled | 최소 40px(작은 것 32px, 터치 기기 40px), 포커스 링 강조색 |
 | `.seg` 세그먼트 | `--mono` | `aria-pressed`(흰 바탕 + 테두리) | `role="group"` + 레이블 |
-| `.tabs` / `.tabpanel` | | `aria-selected` | `role="tablist"`/`tab`/`tabpanel` |
+| `.tabs` / `.tabpanel` | `.tabpanel__next`(끝의 다음 단계 버튼) | `aria-selected` | `role="tablist"`/`tab`/`tabpanel`, 화살표·Home·End 로 이동 |
 | `.switch` · `.range` | | checked · focus, `--p` 로 채움 표시 | 실제 `checkbox`, `aria-label` |
 | `.card` 가구 카드 | | hover 에서 테두리만 진해진다 | 링크 하나 |
-| `.panel` / `.well` / `.field` | `--flat` | | |
-| `.tape` 분류·순번 표시 | | | 고정폭 작은 글자. 페이지 제목 위 장식으로 쓰지 않는다 |
-| `.hud` 계측 표시 | `--tl` `--tr` `--bl` `--br` `--c` | | 3D 위 보조 정보, 불투명 칩, `pointer-events: none` |
+| `.panel` / `.field` | `--flat` | | |
+| `.title__meta` 분류·순번 줄 | | | 고정폭 작은 글자. 이름 아래 정보 줄로 두고, 제목 위 장식 라벨로 쓰지 않는다 |
+| `.hud` 계측 표시 | `--tl` `--bl` `--br` `--c` | | 3D 위 보조 정보, 불투명 칩, `pointer-events: none` |
 | `.viewer` 3D·도면 뷰어 | 전체 화면 | | 캔버스 `role="img"`, 같은 정보가 표·탭에 있음 |
 | `.t` 표 | | 행 hover · `is-on`(옅은 강조) | `scope="col"`, 행은 키보드로 선택 |
 | `.step` 조립 단계 | `is-done` `is-cur` | `aria-current="step"` | 완료 버튼 `aria-pressed` |
