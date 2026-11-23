@@ -28,7 +28,7 @@ const wide = () => window.innerWidth > 1040;
 
 /**
  * @param ctx 앱 문맥(lowPower, isDark)
- * @param o.N 축척 · o.toCollection(e, view) 컬렉션으로 내려간다(view 를 주면 그 보기로 바꾼다)
+ * @param o.N 축척 · o.toCollection(e) 컬렉션으로 내려간다
  */
 export function storySection(ctx, { N, toCollection }) {
   let stage = null, model = null, feat = FEATURED[0], disposed = false, raf = 0;
@@ -63,7 +63,7 @@ export function storySection(ctx, { N, toCollection }) {
   const chapEls = [hero, ...CHAPTERS.map((c, i) => h('article', { class: `chapter${i % 2 === 0 ? ' chapter--right' : ''}`, dataset: { ch: String(i + 1) } }, h('div', { class: 'copy' },
     h('p', { class: 'overline' }, `${c.n} — ${c.k}`), h('h2', {}, c.t), h('p', {}, c.d),
     i === 3 ? viewSeg.el : null,
-    i === 3 ? h('div', { class: 'hero__cta' }, h('a', { class: 'btn btn--mat', href: '#collection', onclick: (e) => toCollection(e, 'room') }, '3D 쇼룸 둘러보기'), h('a', { class: 'btn', href: '#collection', onclick: (e) => toCollection(e) }, '목록으로 고르기')) : null)))];
+    i === 3 ? h('div', { class: 'hero__cta' }, h('a', { class: 'btn btn--mat', href: '#collection', onclick: (e) => toCollection(e) }, '컬렉션에서 고르기')) : null)))];
   const el = h('section', { class: 'story', 'aria-label': '실물에서 도면, 미니어처까지' }, stageCol, stageUI, h('div', { class: 'story__text wrap' }, chapEls));
 
   // ───── 3D 스테이지
@@ -93,6 +93,8 @@ export function storySection(ctx, { N, toCollection }) {
     return i + clamp((mid - cs[i]) / Math.max(1, cs[i + 1] - cs[i]));
   }
   function apply(force) {
+    // 이야기가 끝나 장면이 위로 밀려나기 시작하면 고르기 막대를 거둔다(반쯤 잘린 장면 위에 막대만 남지 않게)
+    stageUI.classList.toggle('is-out', el.getBoundingClientRect().bottom < window.innerHeight + 40);
     const p = measure();
     if (!force && Math.abs(p - prog) < 0.002) return;
     prog = p;

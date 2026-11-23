@@ -232,11 +232,12 @@ select { appearance: none; background: none; border: 0; padding-right: 18px; bac
 .thumbs small { font: 500 0.62rem/1 var(--f-mono); color: var(--ink-3); }
 
 /* 조절판 */
-.ctl { display: grid; gap: var(--s4); padding: var(--s4); }
-.ctl__row { display: grid; gap: 8px; }
+.ctl { display: grid; gap: var(--s3); padding: var(--s4); }
+.ctl__row { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); align-items: center; gap: 12px; }
 .ctl__row > span { font-size: var(--t-xs); font-weight: 600; color: var(--ink-3); letter-spacing: 0.02em; }
-.ctl__mini { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 14px var(--s4); border-radius: var(--r2); background: var(--ink); color: var(--bg); }
-.ctl__mini b { font: 600 1.34rem/1.1 var(--f-mono); letter-spacing: -0.03em; }
+.ctl__row > .fineprint { grid-column: 2; }   /* 줄 아래 보충 설명은 조작 요소 밑에 붙인다(라벨 칸에 끼지 않게) */
+.ctl__mini { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; padding: 10px 14px; border-radius: var(--r2); background: var(--ink); color: var(--bg); }
+.ctl__mini b { font: 600 1.2rem/1.1 var(--f-mono); letter-spacing: -0.03em; }
 .ctl__mini span { font-size: var(--t-xs); opacity: 0.86; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: var(--t-xs); font-weight: 500; transition: border-color var(--d1) var(--ease), transform var(--d1) var(--ease); }
@@ -246,13 +247,14 @@ select { appearance: none; background: none; border: 0; padding-right: 18px; bac
 .swatch[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); font-weight: 600; }
 
 /* 탭 */
-.tabs { display: flex; gap: 2px; padding: 4px; border-radius: var(--r3) var(--r3) 0 0; background: var(--sunk); box-shadow: var(--well); overflow-x: auto; scrollbar-width: none; }
+.tabs { scroll-margin-top: calc(var(--head) + 12px); display: flex; gap: 2px; padding: 4px; border-radius: var(--r3) var(--r3) 0 0; background: var(--sunk); box-shadow: var(--well); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button { flex: 1 0 auto; min-height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: none; font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--ink); font-weight: 700; box-shadow: inset 0 0 0 1px var(--edge); }
 .panel--tabs { overflow: hidden; }
 .tabpanel { padding: var(--s4); display: grid; gap: var(--s4); border-top: 1px solid var(--line-2); }
 .tabpanel > .hero__cta { margin-top: 0; }
+.tabpanel__next { display: flex; justify-content: flex-end; padding-top: var(--s4); border-top: 1px solid var(--line-2); }
 .tabpanel h3 { font-size: var(--t-md); font-weight: 700; letter-spacing: -0.01em; }
 .tabpanel p { color: var(--ink-2); }
 .spec { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; font-size: var(--t-sm); }
@@ -474,6 +476,8 @@ p.fineprint { font-size: var(--t-xs); line-height: 1.5; color: var(--ink-3); }
 /* 고르기 막대 층: 장면과 같이 고정되고 문구(z 2)보다 위에 선다. 문구는 헤더 밑처럼 막대 밑으로 지나가므로
    막대는 문구 카드와 같은 바탕색 패널에 담아 그 사이로 글자가 비치지 않게 한다. 층의 나머지는 누름을 아래로 보낸다. */
 .story__ui { z-index: 3; pointer-events: none; }
+.story__ui .shot__cap { transition: opacity var(--d2) var(--ease), visibility var(--d2); }
+.story__ui.is-out .shot__cap { opacity: 0; visibility: hidden; }
 .story__ui .shot__cap { position: absolute; right: var(--gut-r); bottom: var(--s5); margin: 0; padding: var(--s2); border-radius: var(--r3); background: var(--bg); justify-content: flex-end; max-width: calc(100% - 32px); pointer-events: auto; }
 .story__text { grid-column: 1; grid-row: 1; position: relative; z-index: 2; pointer-events: none; width: 100%; }
 .chapter { display: flex; align-items: center; min-height: calc(100vh - var(--head) - 1px); min-height: calc(100svh - var(--head) - 1px); }

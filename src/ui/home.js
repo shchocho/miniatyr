@@ -6,11 +6,10 @@ import { collectionSection } from './collection.js';
 export function homePage(root, ctx) {
   const N = store.get('N');
   const coll = collectionSection(ctx, { N });
-  // 이야기의 버튼은 컬렉션으로 내려간다. view 를 주면 그 보기(예: 3D 쇼룸)로 바꾼 뒤 내려간다.
-  const toCollection = (e, view) => {
+  // 이야기의 버튼은 컬렉션으로 내려간다
+  const toCollection = (e) => {
     if (e) e.preventDefault();
-    if (view) coll.setView(view);
-    coll.el.scrollIntoView({ behavior: 'smooth' });
+    coll.el.scrollIntoView();
   };
   const story = storySection(ctx, { N, toCollection });
   root.append(h('div', { class: 'page' }, story.el, coll.el));

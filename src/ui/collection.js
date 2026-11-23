@@ -107,8 +107,6 @@ export function collectionSection(ctx, { N }) {
 
   return {
     el,
-    /** 보기 방식을 바꾼다(이야기 끝의 "3D 쇼룸 둘러보기"). */
-    setView(v) { f.view = v; views.set(v); draw(); },
     onTheme() { if (room) room.setTheme(ctx.isDark()); },
     dispose() { disposed = true; closeRoom(); },
   };

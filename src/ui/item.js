@@ -108,7 +108,18 @@ export function itemPage(root, id, ctx) {
   function renderTab() {
     panel.setAttribute('aria-labelledby', `tab-${S.tab}`);
     // 조건부로 빠진 자리(null)가 replaceChildren 에서 "null" 글자로 찍히지 않게 걸러 낸다
-    panel.replaceChildren(...TAB_BODY[S.tab](B).flat().filter(Boolean));
+    panel.replaceChildren(...TAB_BODY[S.tab](B).flat().filter(Boolean), nextStep());
+  }
+  // 탭 끝의 다음 단계: 개요 → 도면 → 재단 → 조립 → 내보내기 → 다른 가구
+  function nextStep() {
+    const nx = TABS[TABS.findIndex(([k]) => k === S.tab) + 1];
+    const go = nx ? h('button', { type: 'button', class: 'btn', html: `다음 단계: ${nx[1]} ${icon('next')}`, onclick: () => {
+      setTab(nx[0]);
+      document.getElementById(`tab-${nx[0]}`).focus({ preventScroll: true });
+      // 긴 탭 끝에서 눌렀으면 새 탭의 처음(탭 막대)이 보이게 올린다(고정 머리 아래, CSS scroll-margin-top)
+      if (tabBar.getBoundingClientRect().top < 80) tabBar.scrollIntoView({ block: 'start' });
+    } }) : h('a', { class: 'btn', href: '#collection' }, '다른 가구 고르기');
+    return h('div', { class: 'tabpanel__next' }, go);
   }
 
   // ───── 시작

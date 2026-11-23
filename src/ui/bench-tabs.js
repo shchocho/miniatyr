@@ -38,9 +38,6 @@ function tabOver(B) {
     h('ul', { class: 'checks' }, shop.items.map((x) => h('li', {}, x.name, h('span', {}, x.amount)))),
     h('h3', {}, '도구'),
     h('ul', { class: 'checks' }, shop.tools.map((x) => h('li', {}, x))),
-    h('div', { class: 'hero__cta' },
-      h('button', { type: 'button', class: 'btn btn--mat', onclick: () => B.setTab('draw') }, '도면 보기'),
-      h('button', { type: 'button', class: 'btn', onclick: () => B.setTab('asm') }, '조립 순서 보기')),
   ];
 }
 
