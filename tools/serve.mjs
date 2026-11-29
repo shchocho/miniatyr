@@ -1,5 +1,6 @@
 // 의존성 없는 정적 서버. `npm start` → http://localhost:5173
-// 이 PC 에서만 쓰는 창구가 하나 있다: POST /api/furniture (말로 설명한 가구 → 부품 목록 JSON, 아래 furniture()).
+// 창구가 하나 있다: POST /api/furniture (말로 설명한 가구 → 부품 목록 JSON, 아래 furniture()). 기본은 이 PC 화면에서만 받는다.
+// 직접 띄운 서버에서는 MINIATYR_ORIGINS=https://그 주소 로 그 화면도 받게 한다. 그때는 앞에 둔 Caddy 가 이 창구를 비밀번호로 막는다.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,6 +19,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
  */
 const PROMPT = path.join(root, 'tools', 'furniture-prompt.md');
 const MODEL = /^[a-z0-9.-]{1,40}$/.test(process.env.MINIATYR_MODEL || '') ? process.env.MINIATYR_MODEL : 'haiku';
+// 잘못 적힌 주소는 켤 때 바로 오류로 멈춘다(new URL)
+const ORIGINS = (process.env.MINIATYR_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
 let busy = false;
 function furniture(text) {
   return new Promise((resolve, reject) => {
@@ -43,9 +46,9 @@ function furniture(text) {
 
 function api(req, res, p) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  // 다른 사이트가 이 PC 의 창구를 몰래 부르지 못하게: 주소·출처가 이 서버이고 본문이 JSON 일 때만 받는다
-  const here = [`localhost:${p}`, `127.0.0.1:${p}`];
-  if (req.method !== 'POST' || !here.includes(req.headers.host) || !here.some((h) => req.headers.origin === `http://${h}`) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(403, { error: '이 PC 의 MINIATYR 화면에서만 쓸 수 있습니다.' });
+  // 다른 사이트가 이 창구를 몰래 부르지 못하게: 주소·출처가 이 서버이고 본문이 JSON 일 때만 받는다
+  const origins = [`http://localhost:${p}`, `http://127.0.0.1:${p}`, ...ORIGINS];
+  if (req.method !== 'POST' || !origins.some((o) => new URL(o).host === req.headers.host) || !origins.includes(req.headers.origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return send(403, { error: '이 MINIATYR 화면에서만 쓸 수 있습니다.' });
   if (busy) return send(429, { error: '앞선 가구를 아직 만들고 있습니다.' });
   let body = '';
   req.on('data', (d) => { body += d; if (body.length > 60000) req.destroy(); });

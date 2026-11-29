@@ -1,6 +1,6 @@
 // make.js — 새 가구: 말로 설명한 가구를 부품 목록(spec)으로 짓는다.
-// 실제로 짓는 것은 이 PC 에서 실행했을 때뿐이다(tools/serve.mjs 의 /api/furniture 가 이 PC 의 Claude Code 를 부른다).
-// 공개 사이트에는 이 기능이 무엇인지 알리는 자리만 남긴다: 모델을 부르는 길도, 연결 정보를 적는 칸도 없다.
+// 실제로 짓는 것은 창구가 있는 곳뿐이다: 이 PC(npm start)와 직접 띄운 서버. tools/serve.mjs 의 /api/furniture 가 그 기계의 Claude Code 를 부른다.
+// GitHub Pages 같은 공개 사이트에는 이 기능이 무엇인지 알리는 자리만 남긴다: 모델을 부르는 길도, 연결 정보를 적는 칸도 없다.
 
 import { h, icon, store, toast } from './dom.js';
 import { checkSpec, specItem, retryText } from '../builders/custom.js';
@@ -8,7 +8,8 @@ import { buildModel } from '../core/kit.js';
 import { modelSVG } from '../core/project.js';
 import { materialSvgStyle } from '../data/materials.js';
 
-const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+// 직접 띄운 서버(Oracle, 창구는 그 서버의 Caddy 가 주인만 쓰게 막는다). 주소가 바뀌면 여기와 그 서버의 MINIATYR_ORIGINS 를 같이 바꾼다.
+const API_HERE = ['localhost', '127.0.0.1', '[::1]', 'miniatyr.168-110-27-170.sslip.io'].includes(location.hostname);
 const EXAMPLES = [
   ['원목 벤치', '원목 벤치. 폭 1200, 깊이 350, 높이 450. 두툼한 좌판, 각재 다리 네 개, 다리 사이를 잇는 긴 가로대 하나. 참나무.'],
   ['서랍 협탁', '서랍 3칸 협탁. 폭 450, 깊이 400, 높이 600. 서랍마다 둥근 손잡이. 몸통은 흰색, 원형 다리 네 개는 참나무.'],
@@ -26,7 +27,8 @@ async function ask(text) {
   try { r = await fetch('api/furniture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }); }
   catch { throw new Error('이 PC 의 MINIATYR 서버에 닿지 못했습니다. npm start 로 실행했는지 확인해 주세요.'); }
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j || !j.spec) throw new Error((j && j.error) || (r.status === 404 ? '이 서버에는 가구를 짜는 창구가 없습니다. npm start 로 실행해 주세요.' : '가구를 짜지 못했습니다.'));
+  const byStatus = { 401: '이 서버의 가구 만들기는 서버를 연 사람만 쓸 수 있습니다.', 404: '이 서버에는 가구를 짜는 창구가 없습니다. npm start 로 실행해 주세요.', 503: '이 서버의 가구 만들기는 아직 잠겨 있습니다.' };
+  if (!r.ok || !j || !j.spec) throw new Error((j && j.error) || byStatus[r.status] || '가구를 짜지 못했습니다.');
   return j.spec;
 }
 
@@ -122,7 +124,7 @@ export function makePage(root, ctx) {
   root.append(h('div', { class: 'page wrap' },
     h('header', { class: 'pagehead' }, h('h1', {}, '말로 설명해서 새 가구 만들기'), h('p', {}, '100선에 없는 가구를 글로 적으면 부품 목록을 짜서, 도면·재단표·조립 순서·3D로 이어 줍니다.')),
     h('div', { class: 'make' },
-      h('div', { class: 'make__main' }, LOCAL ? [form, out] : slot()),
+      h('div', { class: 'make__main' }, API_HERE ? [form, out] : slot()),
       h('section', { class: 'make__mine', 'aria-labelledby': 'make-mine-t' }, h('h2', { id: 'make-mine-t' }, '내 가구'), mineBox))));
   drawMine();
   
