@@ -517,7 +517,10 @@ const LIST = [
 
 export const CATALOG = LIST.map((it, i) => ({ no: i + 1, variants: [], params: {}, ...it }));
 export const BY_ID = new Map(CATALOG.map((it) => [it.id, it]));
-export const getItem = (id) => BY_ID.get(id);
+// 내 가구(builders/custom.js 의 specItem): 100선 목록에는 넣지 않고 id 로만 찾는다. 화면 쪽(ui/dom.js)이 저장소에서 읽어 채운다.
+const MINE = new Map();
+export function setMine(items) { MINE.clear(); for (const it of items) MINE.set(it.id, it); }
+export const getItem = (id) => BY_ID.get(id) || MINE.get(id);
 
 export function searchText(it) {
   return `${it.name} ${it.ko} ${it.type} ${it.id}`.toLowerCase();

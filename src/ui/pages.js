@@ -2,6 +2,7 @@
 
 import { h, icon, store, thumb, toast, saveFile, esc, no3, seg } from './dom.js';
 import { CATALOG, getItem } from '../data/catalog.js';
+import { mineThumb } from './make.js';
 import { buildModel } from '../core/kit.js';
 import { SCALES, fmt, dimsText } from '../core/scale.js';
 import { MAT } from '../data/palette.js';
@@ -138,7 +139,7 @@ export function workshopPage(root) {
       const del = h('button', { type: 'button', class: 'btn btn--sm btn--ghost', onclick: () => { if (!armed) { armed = true; del.textContent = '한 번 더 누르면 지웁니다'; setTimeout(() => { armed = false; del.textContent = '기록 지우기'; }, 3000); return; } store.dropItem(it.id); toast(`${it.name} 진행 기록을 지웠습니다.`); draw(); } }, '기록 지우기');
       // 줄마다 같은 행동이라 잉크 버튼(화면에 하나)이 아닌 보통 버튼을 쓴다
       list.append(h('div', { class: 'panel proj' },
-        h('img', { src: thumb(it.id), alt: '' }),
+        h('img', { src: it.mine ? mineThumb(it) : thumb(it.id), alt: '' }),
         h('div', { class: 'proj__body' }, h('h3', {}, it.name), h('p', {}, `${it.ko} ${it.type} · ${done}/${total}단계${done >= total ? ' · 완성' : ''}`),
           h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done), 'aria-label': `${it.name} 진행률` }, h('i', { style: { '--p': `${Math.min(100, (done / total) * 100)}%` } }))),
         h('div', { class: 'proj__actions' }, h('a', { class: 'btn btn--sm', href: `#item-${it.id}` }, done >= total ? '다시 보기' : '이어서 만들기'), del)));

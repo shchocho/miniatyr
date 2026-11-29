@@ -24,13 +24,13 @@ export function itemPage(root, id, ctx) {
   // 워크벤치 상태: 탭·뷰어 모듈이 함께 본다. model·list·sheets 는 다시 지을 때마다 바뀐다.
   const B = { item, S, model: null, list: null, sheets: null, stage: null, panel: null, view: null, setTab, renderTab };
   let disposed = false;
-  const idx = CATALOG.indexOf(item), prev = CATALOG[idx - 1], next = CATALOG[idx + 1];
+  const idx = CATALOG.indexOf(item), prev = idx < 0 ? null : CATALOG[idx - 1], next = idx < 0 ? null : CATALOG[idx + 1];
   const cat = CATS.find((c) => c.id === item.cat);
 
   // ───── 뼈대
   const page = h('div', { class: 'page wrap' });
   page.append(h('div', { class: 'crumbs' },
-    h('a', { class: 'btn btn--sm btn--ghost', href: '#home', html: `${icon('prev')} 컬렉션` }),
+    h('a', { class: 'btn btn--sm btn--ghost', href: item.mine ? '#make' : '#home', html: `${icon('prev')} ${item.mine ? '새 가구' : '컬렉션'}` }),
     h('nav', { 'aria-label': '이전·다음 가구' },
       prev ? h('a', { class: 'btn btn--sm', href: `#item-${prev.id}`, title: `${prev.name} ${prev.type}`, html: `${icon('prev')} <span class="mono">${no3(prev.no)}</span>` }) : null,
       next ? h('a', { class: 'btn btn--sm', href: `#item-${next.id}`, title: `${next.name} ${next.type}`, html: `<span class="mono">${no3(next.no)}</span> ${icon('next')}` }) : null)));
@@ -49,7 +49,7 @@ export function itemPage(root, id, ctx) {
     h('div', { class: 'ctl__row' }, h('span', {}, '축척'), scaleSeg.el),
     variantSel ? h('div', { class: 'ctl__row' }, h('span', {}, '크기·구성'), h('label', { class: 'field' }, variantSel)) : null,
     h('div', { class: 'ctl__row' }, h('span', {}, '마감'), swatches.el),
-    fitSw);
+    item.mine ? null : fitSw);   // 내 가구의 치수는 고정 숫자라 시판 두께로 다시 계산할 수 없다
 
   const tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': '작업 단계' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', id: `tab-${k}`, 'aria-selected': String(k === S.tab), 'aria-controls': 'tabpanel', tabindex: k === S.tab ? '0' : '-1', onclick: () => setTab(k) }, label)));
   tabBar.addEventListener('keydown', (e) => {
@@ -60,7 +60,7 @@ export function itemPage(root, id, ctx) {
   const panel = B.panel = h('div', { class: 'tabpanel', id: 'tabpanel', role: 'tabpanel' });
   const side = h('div', { class: 'bench__side' },
     // 순번·분류는 제목 위 라벨이 아니라 이름 아래의 정보 줄로 둔다(docs/DESIGN_SYSTEM.md 의 .tape 규칙)
-    h('header', { class: 'title' }, h('h1', {}, item.name), h('p', {}, `${item.ko} ${item.type}`), h('p', { class: 'title__meta' }, `No.${no3(item.no)} · ${cat ? cat.ko : ''}`)),
+    h('header', { class: 'title' }, h('h1', {}, item.name), h('p', {}, `${item.ko} ${item.type}`), h('p', { class: 'title__meta' }, item.mine ? '내가 만든 가구' : `No.${no3(item.no)} · ${cat ? cat.ko : ''}`)),
     ctl, h('div', { class: 'panel panel--tabs' }, tabBar, panel));
   page.append(h('div', { class: 'bench' }, h('div', { class: 'bench__stage' }, view.el), side));
   root.append(page);
@@ -155,7 +155,7 @@ export function itemPage(root, id, ctx) {
     st.setCallouts(callouts());
     setTimeout(() => view.hideHint(), 7000);
   }).catch(() => {});
-  document.title = `${item.name} ${item.type} — MINIATYR`;
+  document.title = `${item.mine ? item.name : `${item.name} ${item.type}`} — MINIATYR`;
 
   return () => { disposed = true; stopPlay(B); view.dispose(); ctx.onTheme = null; if (B.stage) B.stage.dispose(); };
 }

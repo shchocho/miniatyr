@@ -426,7 +426,7 @@ p.fineprint { font-size: var(--t-xs); line-height: 1.5; color: var(--ink-3); }
   .viewer { aspect-ratio: 3 / 4; min-height: 0; border-radius: var(--r3); }   /* 도구 7개가 다 보여도 아래 슬라이더 줄과 닿지 않는 높이(375px 폭에서 확인) */
   .viewer__tools--tr { flex-direction: column; }
   .viewer__tools--b { flex-wrap: wrap; }
-  .tabbar { position: fixed; z-index: 55; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px)); background: var(--bg); border-top: 1px solid var(--line); }
+  .tabbar { position: fixed; z-index: 55; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px)); background: var(--bg); border-top: 1px solid var(--line); }
   .tabbar a { display: grid; justify-items: center; gap: 3px; padding: 6px 0; font-size: 0.66rem; font-weight: 600; color: var(--ink-3); border-radius: var(--r2); }
   .tabbar a svg { width: 22px; height: 22px; }
   .tabbar a[aria-current="page"] { color: var(--mat-text); }
@@ -539,3 +539,33 @@ p.fineprint { font-size: var(--t-xs); line-height: 1.5; color: var(--ink-3); }
 .room__card .btn { pointer-events: auto; }
 @media (max-width: 760px) { .seg__ic span { display: none; } .room { height: 72vh; } .room .hud--bl { display: flex; font-size: 0.6rem; } .room .hud--c { top: 52px; } .room__chip { font-size: 0.62rem; padding: 2px 7px; } }
 @media (pointer: coarse) { .room__chip { padding: 7px 11px; } }
+
+/* ───────── 새 가구(말로 설명해 만들기): 왼쪽은 만드는 곳, 오른쪽은 만들어 둔 가구 */
+.make { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s5); align-items: start; padding-bottom: var(--s8); }
+.make__main, .make__mine { display: grid; gap: var(--s4); min-width: 0; }
+.make__mine h2, .make__body h2, .make__slot h2 { font: 700 var(--t-lg)/1.25 var(--f-body); letter-spacing: -0.01em; word-break: keep-all; }
+.make__form, .make__slot { display: grid; gap: var(--s3); padding: var(--s5); }
+.make__form label { font-weight: 700; }
+.field--area { align-items: stretch; padding: 10px 12px; }
+.field--area textarea { flex: 1; min-width: 0; min-height: 7.6em; border: 0; background: none; outline: none; resize: vertical; line-height: 1.6; }
+.field--area textarea::placeholder { color: var(--ink-3); }
+.field--area:focus-within { outline: 2px solid var(--mat-text); outline-offset: 2px; }
+.make__eg, .make__go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.make__eg > span { font-size: var(--t-sm); color: var(--ink-3); }
+.make__go { gap: var(--s3); margin-top: var(--s2); }
+.make__status { font-size: var(--t-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.make__status.is-bad { color: var(--bad); }
+.make__result { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: var(--s5); padding: var(--s5); }
+.make__pic { aspect-ratio: 1; display: grid; place-items: center; padding: var(--s3); border-radius: var(--r2); background: var(--sunk); }
+.make__pic svg { width: 100%; height: 100%; }
+.make__body { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.make__body p, .make__slot p { color: var(--ink-2); max-width: 38em; word-break: keep-all; }
+.make__body .make__meta { font: 500 var(--t-sm)/1.5 var(--f-mono); color: var(--ink-2); }
+.make__issues { display: grid; gap: 4px; padding-left: 1.1em; list-style: disc; }
+.make__slot .terms { margin-top: var(--s2); }
+.make__mine .projects { padding-bottom: 0; }
+.make__mine .proj { grid-template-columns: 72px 1fr; }
+.make__mine .proj img { width: 72px; height: 72px; }
+.make__mine .proj__actions { grid-column: 1 / -1; }
+@media (max-width: 1040px) { .make { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .make__result { grid-template-columns: minmax(0, 1fr); } .make__pic { max-width: 260px; } .make__form, .make__slot, .make__result { padding: var(--s4); } }

@@ -46,6 +46,7 @@
 | | `bench-viewer.js` | 왼쪽 뷰어: 실물/미니어처, 치수·소품·조명, 분해·도면선 |
 | | `bench-tabs.js` | 오른쪽 탭 다섯 개: 개요 · 도면 · 재단 · 조립 · 내보내기 |
 | | `sheetview.js` | 도면 시트 끌기·확대(마우스·두 손가락·키보드) |
+| 새 가구 | `make.js` | 설명 입력 → 짓기 → 검사 → 저장. 공개 사이트에서는 안내 자리 |
 | 공통 | `dom.js` | `h()` 요소 만들기, 저장소, 토스트, `seg()` 단추 묶음, `note()` 안내 |
 
 `core/`·`builders/`·`data/` 는 DOM과 three.js에 의존하지 않아 Node에서 그대로 테스트한다.
@@ -92,6 +93,24 @@ rooms.js ── 방 16개: 가구 자리 + 벽·바닥·러그·창·그림 ─�
 - **형식**: glTF 로더를 싣지 않으려고 변환 도구가 정점·법선·UV·인덱스를 한 `.bin` 으로 굽고 `manifest.json` 에 오프셋을 적는다. 로더는 60줄이다.
 - **저사양**: 쇼룸은 가벼운 모델만 쓰고(`lite`), 저사양 기기에서는 스캔 모델을 건너뛴다.
 
+## 내 가구: 말로 설명한 가구
+
+100종은 구조별 빌더(코드)가 짓지만, 내 가구는 **부품 목록 JSON(spec) 하나**가 짓는다. 그 뒤는 같다: spec → `addParts(k, spec)` → Kit → 모델 → 3D·도면·재단표·내보내기.
+
+```
+새 가구 화면(ui/make.js) ──POST /api/furniture──▶ tools/serve.mjs ──▶ 이 PC 의 Claude Code(도구 없음, 글만)
+        ▲                                                     │ JSON
+        └── checkSpec: cleanSpec(신뢰 경계) → 지어 보기 → geomIssues ◀──┘
+              │ 걸리면 retryText 로 한 번 더
+              ▼
+        store.addMine ──▶ localStorage(mine) ──▶ catalog.setMine ──▶ getItem("my-…")
+```
+
+- **신뢰 경계는 `cleanSpec` 하나다.** 모델 출력과 백업 파일의 spec 은 모두 여기를 지난다. 아는 필드만 새 객체로 옮기고, 숫자 범위·부품 수·재질 키를 확인하고, 글자에서 꺾쇠·따옴표를 뺀다(이름이 도면 SVG 에 들어간다). 코드를 실행하는 길은 없다.
+- **곡선은 중심선으로 받는다.** 모델에게 띠의 윤곽을 계산하게 하면 틀린다. `strip` 은 옆·앞·위에서 본 중심선과 두께만 받아 `stripProfile` 로 윤곽을 만든다(기존 곡목 빌더가 쓰던 도우미).
+- **공개 사이트에는 창구가 없다.** `/api/furniture` 는 `tools/serve.mjs` 에만 있고, 주소·출처가 이 서버이고 본문이 JSON 일 때만 받는다. 화면은 `localhost` 가 아니면 안내 자리만 그린다.
+- **100선과 섞지 않는다.** `CATALOG` 는 그대로 100개이고 내 가구는 `getItem` 으로만 찾는다. 쇼룸·컬렉션·썸네일 렌더는 내 가구를 모른다.
+
 ## 트레이드오프
 
 - **빌드 없음 vs 번들**: 모듈 요청 수는 늘지만 실행·배포가 단순하다. three.js(0.187.0)는 공식 빌드 두 파일(`three.module.js` + `three.core.js`)을 esbuild로 줄여 `vendor/`에 두었다. 0.188 이후는 환경광 셰이더 패치(`iblIrradiance`)가 깨지므로 올리기 전에 `three/materials.js`의 패치 대상 문자열을 먼저 확인한다.
@@ -105,6 +124,7 @@ rooms.js ── 방 16개: 가구 자리 + 벽·바닥·러그·창·그림 ─�
 | 층 | 대상 | 방법 |
 | --- | --- | --- |
 | 단위(많음, 빠름) | 138개 모델 생성·치수 오차, 메시가 닫혔는지, 재단 수량·배치 겹침, 투영 치수, 시트 SVG, STL·ZIP·PDF 형식 | `npm test` (Node 내장 러너) |
+| 단위(내 가구) | 신뢰 경계(모르는 필드·잘못된 값·꺾쇠), 좌표 규칙, 휜 판, 기하 검사, 프롬프트의 예시가 실제로 지어지는지 | `tests/custom.test.mjs` |
 | 단위(룸 세트) | 쇼룸 배치(100개가 한 번씩, 겹침·벽 밖 없음), 소품 재질 키·메시, 스타일링이 결정적이고 재단표를 바꾸지 않는지, 칸 찾기(책장·서랍장·둥근 상판) | `tests/rooms.test.mjs` |
 | 화면 점검(적음) | 다섯 화면이 오류·가로 넘침 없이 뜨는지, 실사 렌더 결과, 소품·스타일링·평면 배치 | `tools/ui-shot.mjs`, `tools/montage.mjs`, `tools/props-sheet.mjs`, `tools/styled-sheet.mjs`, `tools/room-plan.mjs` (Playwright) |
 | 눌러 보기(스모크) | 홈·컬렉션·워크벤치 탭·도면 확대·재단표·조립 체크·층 높이·스케일 랩·내 공방을 실제로 눌러 상태가 바뀌는지, 콘솔 오류가 없는지 | `node tools/smoke.mjs [폭] [높이]` (Playwright, 실패하면 종료 코드 1) |

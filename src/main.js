@@ -4,7 +4,7 @@ import { h, icon, LOGO, store, thumb, no3 } from './ui/dom.js';
 import { CATALOG, searchText } from './data/catalog.js';
 
 const app = document.getElementById('app');
-const ROUTES = [['home', '컬렉션', 'grid'], ['guide', '만드는 법', 'book'], ['lab', '스케일 랩', 'ruler'], ['workshop', '내 공방', 'bench']];
+const ROUTES = [['home', '컬렉션', 'grid'], ['make', '새 가구', 'pen'], ['guide', '만드는 법', 'book'], ['lab', '스케일 랩', 'ruler'], ['workshop', '내 공방', 'bench']];
 const ctx = {
   lowPower: (navigator.hardwareConcurrency || 4) <= 4 || window.matchMedia('(max-width: 760px)').matches,
   onTheme: null,
@@ -84,11 +84,12 @@ async function route() {
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   app.replaceChildren();
   window.scrollTo(0, 0);
-  for (const a of document.querySelectorAll('[data-r]')) { if (a.dataset.r === name || (name === 'item' && a.dataset.r === 'home')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  for (const a of document.querySelectorAll('[data-r]')) { if (a.dataset.r === name || (name === 'item' && a.dataset.r === (hash.startsWith('item-my-') ? 'make' : 'home'))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   document.title = 'MINIATYR 가구 공방';
   try {
     if (name === 'item') cleanup = (await import('./ui/item.js')).itemPage(app, hash.slice(5), ctx);
     else if (name === 'home') { cleanup = (await import('./ui/home.js')).homePage(app, ctx); if (hash === 'collection') requestAnimationFrame(() => document.getElementById('collection')?.scrollIntoView()); }
+    else if (name === 'make') cleanup = (await import('./ui/make.js')).makePage(app, ctx);
     else { const P = await import('./ui/pages.js'); cleanup = ({ guide: P.guidePage, lab: P.labPage, workshop: P.workshopPage }[name])(app, ctx); }
   } catch (e) {
     console.error(e);

@@ -1,5 +1,7 @@
 // dom.js — DOM 헬퍼, 아이콘, 토스트, 저장소, 파일 저장.
 import { DEFAULT_PRINTER, printerId, layerMode } from '../data/printers.js';
+import { cleanSpec, specItem } from '../builders/custom.js';
+import { setMine } from '../data/catalog.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -45,6 +47,7 @@ const P = {
   spin: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21Z"/><path d="M4 21V5.5M8 7.5h8"/>',
   bench: '<path d="M3 9h18v3H3ZM5.5 12v8M18.5 12v8M9 9V5.5h6V9"/>',
+  pen: '<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19ZM14 6.5l3.5 3.5"/>',
   home: '<path d="m3.5 11 8.5-7 8.5 7M6 9.5V20h12V9.5"/>',
   pillow: '<path d="M4 8.5c2.5-2 13.500-2 16 0 1 2.300 1 4.700 0 7-2.500 2-13.500 2-16 0-1-2.300-1-4.700 0-7Z"/>',
   camera: '<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4Z"/><circle cx="12" cy="13.300" r="3.300"/>',
@@ -85,10 +88,10 @@ export function toast(msg, ms = 2600) {
 // ---------------------------------------------------------------- 저장소 (브라우저에만 남는 개인 설정·진행 기록)
 const KEY = 'miniatyr.v1';
 // printer · printLayer: 3D 출력 기준 프린터와 층 모드(src/data/printers.js)
-const DEF = { N: 12, fit: false, theme: 'system', sheetStyle: 'paper', season: 'spring', mmpx: 96 / 25.4, printer: DEFAULT_PRINTER, printLayer: 'fine', items: {} };
+const DEF = { N: 12, fit: false, theme: 'system', sheetStyle: 'paper', season: 'spring', mmpx: 96 / 25.4, printer: DEFAULT_PRINTER, printLayer: 'fine', items: {}, mine: [] };
 /** 저장된 값·가져온 백업은 믿지 않는다: 아는 필드만, 아는 형태로만 받아들인다. */
 function sanitize(raw) {
-  const o = raw && typeof raw === 'object' ? raw : {}, out = { ...DEF, items: {} };
+  const o = raw && typeof raw === 'object' ? raw : {}, out = { ...DEF, items: {}, mine: [] };
   if ([6, 12, 18, 24, 48].includes(o.N)) out.N = o.N;
   out.fit = o.fit === true;
   if (['system', 'light', 'dark'].includes(o.theme)) out.theme = o.theme;
@@ -108,9 +111,15 @@ function sanitize(raw) {
       out.items[id] = it;
     }
   }
+  // 내 가구(말로 설명해 만든 부품 목록): cleanSpec 을 통과한 것만, id 는 my- 로 시작하고 겹치지 않게
+  for (const raw of Array.isArray(o.mine) ? o.mine.slice(0, MINE_MAX) : []) {
+    const { spec } = cleanSpec(raw);
+    if (spec && /^my-[a-z0-9-]{1,36}$/.test(spec.id) && !out.mine.some((m) => m.id === spec.id)) out.mine.push(spec);
+  }
   return out;
 }
-let state = { ...DEF, items: {} };
+const MINE_MAX = 60;
+let state = { ...DEF, items: {}, mine: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) state = sanitize(JSON.parse(raw)); } catch { /* 저장소를 쓸 수 없으면 기본값으로 동작 */ }
 export const store = {
   get: (k) => state[k],
@@ -119,9 +128,22 @@ export const store = {
   setItem(id, patch) { state.items[id] = { ...(state.items[id] || {}), ...patch }; this.save(); },
   dropItem(id) { delete state.items[id]; this.save(); },
   all: () => state,
-  replace(next) { state = sanitize(next); this.save(); },
+  replace(next) { state = sanitize(next); syncMine(); this.save(); },
+  mine: () => state.mine,
+  /** 검사를 통과한 spec 을 내 가구에 넣고, 정해진 id 를 돌려준다. */
+  addMine(spec) {
+    const base = `my-${spec.id.replace(/^my-/, '')}`.slice(0, 34);
+    let id = base;
+    for (let i = 2; state.mine.some((m) => m.id === id); i++) id = `${base}-${i}`;
+    state.mine = [{ ...spec, id }, ...state.mine].slice(0, MINE_MAX);
+    syncMine(); this.save();
+    return id;
+  },
+  dropMine(id) { state.mine = state.mine.filter((m) => m.id !== id); delete state.items[id]; syncMine(); this.save(); },
   save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 무시 */ } },
 };
+const syncMine = () => setMine(state.mine.map(specItem));
+syncMine();
 
 // ---------------------------------------------------------------- 파일 저장
 // 독립 실행 시에는 일반 다운로드, Claude 아티팩트 안에서는 downloads 기능을 쓴다(허용 확장자가 아니면 zip으로 감싼다).
