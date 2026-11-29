@@ -119,7 +119,7 @@ export function makePage(root, ctx) {
     h('div', { class: 'field field--area' }, text),
     h('div', { class: 'make__eg' }, h('span', {}, '예시로 채우기'), EXAMPLES.map(([label, body]) => h('button', { type: 'button', class: 'btn btn--sm', onclick: () => { text.value = body; text.focus(); } }, label))),
     h('div', { class: 'make__go' }, go, status),
-    h('p', { class: 'fineprint' }, '이 PC에 깔린 Claude Code를 한 번 불러 부품 목록을 받습니다. 결과는 치수·떠 있는 부품·겹침을 자동으로 검사하고, 걸리면 한 번 더 고치게 합니다. 휜 판과 구부린 봉까지 만들 수 있지만, 조각처럼 깎는 곡면은 만들지 못합니다.'));
+    h('p', { class: 'fineprint' }, '이 화면을 띄운 컴퓨터(내 PC나 내 서버)의 Claude Code를 한 번 불러 부품 목록을 받습니다. 결과는 치수·떠 있는 부품·겹침을 자동으로 검사하고, 걸리면 한 번 더 고치게 합니다. 휜 판과 구부린 봉까지 만들 수 있지만, 조각처럼 깎는 곡면은 만들지 못합니다.'));
 
   root.append(h('div', { class: 'page wrap' },
     h('header', { class: 'pagehead' }, h('h1', {}, '말로 설명해서 새 가구 만들기'), h('p', {}, '100선에 없는 가구를 글로 적으면 부품 목록을 짜서, 도면·재단표·조립 순서·3D로 이어 줍니다.')),
