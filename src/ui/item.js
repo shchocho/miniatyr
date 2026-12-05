@@ -49,7 +49,7 @@ export function itemPage(root, id, ctx) {
     h('div', { class: 'ctl__row' }, h('span', {}, '축척'), scaleSeg.el),
     variantSel ? h('div', { class: 'ctl__row' }, h('span', {}, '크기·구성'), h('label', { class: 'field' }, variantSel)) : null,
     h('div', { class: 'ctl__row' }, h('span', {}, '마감'), swatches.el),
-    item.mine ? null : fitSw);   // 내 가구의 치수는 고정 숫자라 시판 두께로 다시 계산할 수 없다
+    item.spec ? null : fitSw);   // 부품 목록으로 짓는 가구(내 가구·오리지널)의 치수는 고정 숫자라 시판 두께로 다시 계산할 수 없다
 
   const tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': '작업 단계' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', id: `tab-${k}`, 'aria-selected': String(k === S.tab), 'aria-controls': 'tabpanel', tabindex: k === S.tab ? '0' : '-1', onclick: () => setTab(k) }, label)));
   tabBar.addEventListener('keydown', (e) => {

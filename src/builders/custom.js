@@ -143,7 +143,8 @@ export function geomIssues(spec, model) {
   const parts = model.parts, n = parts.length, tol = 4, par = Array.from({ length: n + 1 }, (_, i) => i);
   const find = (i) => (par[i] === i ? i : (par[i] = find(par[i])));
   const touch = (a, b) => [0, 1, 2].every((ax) => a.bb.min[ax] - tol <= b.bb.max[ax] && b.bb.min[ax] - tol <= a.bb.max[ax]);
-  parts.forEach((p, i) => { if (p.bb.min[1] <= tol) par[find(i)] = find(n); });
+  // 바닥 = 모델의 가장 낮은 점(휜 받침은 굽힘 때문에 몇 mm 뜬다. 모델 전체가 뜬 것은 위의 '가장 낮은 점'이 따로 잡는다)
+  parts.forEach((p, i) => { if (p.bb.min[1] <= model.bbox.min[1] + tol) par[find(i)] = find(n); });
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (touch(parts[i], parts[j])) par[find(i)] = find(j);
   const floating = [...new Set(parts.filter((_, i) => find(i) !== find(n)).map((p) => p.name))];
   if (floating.length) out.push(`바닥까지 이어지지 않고 떠 있는 부품: ${floating.join(', ')}`);
@@ -163,6 +164,22 @@ export function retryText(desc, prev, problems) {
   return prev && typeof prev === 'object'
     ? `${desc}\n\n앞서 만든 JSON:\n${JSON.stringify(prev).slice(0, 30000)}\n\n검사에서 나온 문제:\n${list}\n\n이 문제를 고친 전체 JSON 을 다시 출력하세요.`
     : `${desc}\n\n앞선 답은 쓸 수 없었습니다:\n${list}\n\n출력 형식을 지켜 JSON 객체 하나만 다시 출력하세요.`;
+}
+
+/**
+ * 설명 → 부품 목록. ask(text) 는 모델을 한 번 부르는 함수(화면은 /api/furniture, 등록 도구는 serve.mjs 의 furniture).
+ * 한 번 짜고, 검사에 걸리면 걸린 곳을 알려 한 번만 더 시킨다. 둘 중 나은 쪽을 돌려준다.
+ */
+export async function generate(desc, ask, onPhase = () => {}) {
+  onPhase('부품 목록을 짜는 중');
+  const raw = await ask(desc), first = checkSpec(raw), bad = [...first.errors, ...first.issues];
+  if (!bad.length) return first;
+  onPhase('검사에 걸린 곳을 고치는 중');
+  let second = null;
+  try { second = checkSpec(await ask(retryText(desc, first.spec ? raw : null, bad))); } catch { /* 첫 결과로 판단 */ }
+  const best = second && second.spec && (!first.spec || second.issues.length <= first.issues.length) ? second : first;
+  if (!best.spec) throw new Error('두 번 시도했지만 쓸 수 있는 부품 목록이 나오지 않았습니다. 설명을 조금 바꿔 다시 해 보세요.');
+  return best;
 }
 
 /** 밖에서 온 JSON 을 검사하고 지어 본다. errors = 쓸 수 없음, issues = 지어졌지만 어색함. */

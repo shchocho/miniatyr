@@ -1,9 +1,9 @@
-// rooms.js — 3D 쇼룸의 룸 세트. 방 16개의 크기·마감·가구 100개의 자리·소품을 정한다.
+// rooms.js — 3D 쇼룸의 룸 세트. 방 16개의 크기·마감·100선의 자리·소품을 정하고, 101번부터의 오리지널은 전시실 한 칸에 줄지어 놓는다.
 // three.js 를 쓰지 않는 순수 데이터·기하라서 Node 에서 배치(겹침·벽 밖)를 검사할 수 있다.
 // 방 좌표: x = 0…w(왼쪽→오른쪽), z = 0(뒷벽)…d(열린 앞쪽), 단위 mm.
 
 import { Kit, buildModel } from '../core/kit.js';
-import { getItem } from './catalog.js';
+import { getItem, CATALOG } from './catalog.js';
 import { materialOf } from './materials.js';
 import * as PR from '../builders/props.js';
 
@@ -368,8 +368,31 @@ const DEFS = [
     r.deco(5350, 3300, 12, (k) => { PR.storageBox(k, { w: 420, h: 280, d: 330, mat: 'kraft' }); k.at([10, 280, 0], -9, () => PR.storageBox(k, { w: 360, h: 220, d: 300, mat: 'cream' })); });
     r.window('left', 2000, { w: 1100, curtain: null });
   } },
+  // 5열(뒤): 오리지널 전시실. 가구를 등록할 때마다 손대지 않도록 자리를 계산한다(galleryPlan).
+  { id: 'originals', name: '오리지널 전시실', w: 7000, get d() { return galleryPlan().d; }, floor: 'floor-light', walls: { back: 'wall-greige', left: 'wall-white', right: 'wall-white' }, build(r) {
+    for (const [id, cx, cz] of galleryPlan().places) r.put(id, cx, cz);
+    // 장식은 옆벽과 앞쪽 모서리에만 둔다(가구 자리는 등록할 때마다 바뀐다)
+    r.window('left', r.d / 2, { w: 1300, curtain: 'fab-cream' });
+    r.art('right', r.d / 2, 1550, [[-380, 0, 520, 700, 'arch'], [380, 0, 520, 700, 'leaf']], 'oak');
+    r.plant(380, r.d - 420, 'monstera', 1, 'basket').plant(r.w - 380, r.d - 420, 'snake', 1.05, 'ceramic');
+  } },
 ];
-const ROWS = [['living-green', 'living-media', 'living-classic', 'living-pop'], ['lounge', 'studio', 'dining-wood', 'dining-modern'], ['bed-natural', 'bed-classic', 'bed-storage', 'guest'], ['play', 'kids-bed', 'office', 'utility']];
+const ROWS = [['living-green', 'living-media', 'living-classic', 'living-pop'], ['lounge', 'studio', 'dining-wood', 'dining-modern'], ['bed-natural', 'bed-classic', 'bed-storage', 'guest'], ['play', 'kids-bed', 'office', 'utility'], ['originals']];
+
+let gallery = null;
+/** 오리지널을 번호 순서로 뒷벽부터 한 줄씩 채운다. 줄이 늘면 방도 깊어진다. */
+function galleryPlan() {
+  if (gallery) return gallery;
+  const W = 7000, M = 450, GX = 350, GZ = 550, places = [];
+  let x = M, z = GAP, rowD = 0;
+  for (const it of CATALOG.filter((c) => c.spec)) {
+    const b = modelOf(it).bbox, w = b.max[0] - b.min[0], d = b.max[2] - b.min[2];
+    if (x > M && x + w > W - M) { x = M; z += rowD + GZ; rowD = 0; }
+    places.push([it.id, x + w / 2, z + d / 2]);
+    x += w + GX; rowD = Math.max(rowD, d);
+  }
+  return (gallery = { places, d: Math.max(3600, z + rowD + 1100) });
+}
 
 export const ROOM_GAP = 900, AISLE = 3600, MARGIN = 2400;
 

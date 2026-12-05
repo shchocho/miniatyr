@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG } from '../src/data/catalog.js';
+import { ORIGINALS } from '../src/data/originals.js';
 import { buildModel } from '../src/core/kit.js';
 import { orientedMesh, triangulate, V, meshRBox, meshExtrude, roundedRect } from '../src/core/geom.js';
 import { cutList, nest, linearPlan, flatPiece } from '../src/core/cutlist.js';
@@ -19,10 +20,12 @@ const closed = (m) => {
 };
 const volume = (m) => { let v = 0; for (const f of m.f) for (const t of triangulate(m.v, f)) v += V.dot(m.v[t[0]], V.cross(m.v[t[1]], m.v[t[2]])) / 6; return v; };
 
-test('카탈로그: 100개, id·순번이 겹치지 않는다', () => {
-  assert.equal(CATALOG.length, 100);
-  assert.equal(new Set(CATALOG.map((i) => i.id)).size, 100);
-  assert.deepEqual(CATALOG.map((i) => i.no), Array.from({ length: 100 }, (_, i) => i + 1));
+test('카탈로그: 100선 다음에 오리지널이 이어지고, id·순번이 겹치지 않는다', () => {
+  const n = 100 + ORIGINALS.length;
+  assert.equal(CATALOG.length, n);
+  assert.equal(new Set(CATALOG.map((i) => i.id)).size, n);
+  assert.deepEqual(CATALOG.map((i) => i.no), Array.from({ length: n }, (_, i) => i + 1));
+  assert.deepEqual(CATALOG.slice(100).map((i) => i.id), ORIGINALS.map((o) => o.spec.id));
   for (const it of CATALOG) { assert.ok(it.finishes.length >= 1, it.id); assert.ok(it.blurb.length > 10, it.id); assert.ok(it.diff >= 1 && it.diff <= 5, it.id); }
 });
 
@@ -39,7 +42,7 @@ test('모든 모델(변형 포함)이 만들어지고 카탈로그 치수와 6% 
     assert.ok(min[1] > -12, `${it.id} 바닥 아래로 내려감`);
     for (const p of m.parts) assert.ok(p.step >= 1 && p.step <= m.steps.length && p.stock && p.cut, `${it.id} ${p.name}`);
   }
-  assert.equal(n, 138);
+  assert.equal(n, 138 + ORIGINALS.length);   // 오리지널은 변형이 없다
 });
 
 test('기하 커널: 기본 형상은 닫힌 솔리드이고 부피가 양수다', () => {

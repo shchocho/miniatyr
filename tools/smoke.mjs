@@ -2,6 +2,7 @@
 // 각 화면을 열고 주요 버튼을 눌러 눌림 상태·링크·패널 내용이 바뀌는지, 콘솔 오류가 없는지 본다.
 import { createRequire } from 'node:module';
 import { start } from './serve.mjs';
+import { CATALOG } from '../src/data/catalog.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const [W = '1280', H = '800'] = process.argv.slice(2);
@@ -43,9 +44,9 @@ await pg.selectOption('#sort', 'big');
 check('컬렉션: 정렬(큰 것부터)', (await pg.locator('#grid .card .card__name').first().evaluate((e) => e.textContent)) !== 'BILLY');
 await tap('#collection .sec__head [aria-label="보기 방식"] button:nth-child(2)');
 await pg.waitForTimeout(600);
-check('컬렉션: 크기 비교 보기', (await pg.locator('#grid .lineup__item').evaluateAll((c) => c.length)) === 100);
+check('컬렉션: 크기 비교 보기', (await pg.locator('#grid .lineup__item').evaluateAll((c) => c.length)) === CATALOG.length);
 await tap('#collection .sec__head [aria-label="보기 방식"] button:nth-child(1)');
-check('컬렉션: 격자로 돌아오기', (await pg.locator('#grid .card').evaluateAll((c) => c.length)) === 100);
+check('컬렉션: 격자로 돌아오기', (await pg.locator('#grid .card').evaluateAll((c) => c.length)) === CATALOG.length);
 await pg.waitForTimeout(300);
 check('홈: 이야기가 끝나면 고르기 막대를 거둔다', await pg.locator('.story__ui').first().evaluate((e) => e.classList.contains('is-out')));
 await tap('#collection .sec__head [aria-label="보기 방식"] button:nth-child(3)');

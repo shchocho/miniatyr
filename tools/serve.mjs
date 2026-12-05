@@ -22,7 +22,7 @@ const MODEL = /^[a-z0-9.-]{1,40}$/.test(process.env.MINIATYR_MODEL || '') ? proc
 // 잘못 적힌 주소는 켤 때 바로 오류로 멈춘다(new URL)
 const ORIGINS = (process.env.MINIATYR_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
 let busy = false;
-function furniture(text) {
+export function furniture(text) {
   return new Promise((resolve, reject) => {
     const cmd = `claude -p --model ${MODEL} --tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --setting-sources "" --system-prompt-file "${PROMPT}" --output-format json`;
     const child = spawn(cmd, { shell: true, cwd: os.tmpdir(), windowsHide: true });

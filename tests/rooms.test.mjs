@@ -13,10 +13,11 @@ import * as PR from '../src/builders/props.js';
 
 const finite = (p) => { for (const d of [0, 1]) { const m = orientedMesh(p, d); for (const v of m.v) if (!v.every(Number.isFinite)) return false; if (!m.f.length) return false; } return true; };
 
-test('쇼룸 배치: 100개가 한 번씩, 겹치지 않고 방 안에 놓인다', () => {
+test('쇼룸 배치: 카탈로그 전부가 한 번씩, 겹치지 않고 방 안에 놓인다(오리지널은 전시실)', () => {
   const L = layoutShowroom(), chk = checkLayout();
-  assert.equal(L.rooms.length, 16);
-  assert.equal(chk.count, 100);
+  assert.equal(L.rooms.length, 17);
+  assert.equal(chk.count, CATALOG.length);
+  assert.deepEqual(L.rooms.find((r) => r.id === 'originals').places.map((p) => p.id), CATALOG.filter((it) => it.spec).map((it) => it.id));
   assert.deepEqual(chk.issues, []);
   assert.deepEqual([...new Set(L.places.map((p) => p.id))].sort(), CATALOG.map((it) => it.id).sort());
   for (const p of L.places) {

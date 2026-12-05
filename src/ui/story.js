@@ -1,11 +1,14 @@
 // story.js — 홈 첫 구간: 스크롤에 맞춰 같은 가구 모델이 실물 → 분해도 → 삼면도 → 평면 → 미니어처로 바뀌는 3D 연출.
 // 도면은 따로 그린 그림이 아니라 같은 모델의 다른 투영이라는 것을 보여 준다.
 import { h, icon, store, thumb, seg } from './dom.js';
-import { getItem } from '../data/catalog.js';
+import { getItem, CATALOG } from '../data/catalog.js';
 import { buildModel } from '../core/kit.js';
 import { cutList } from '../core/cutlist.js';
 import { SEASONS } from '../data/seasons.js';
 import { clamp, lerp, ease } from '../core/math.js';
+
+// 부품 수: 100선은 빌더로 지어야 셀 수 있어 미리 센 값(1,824), 오리지널은 부품 목록에서 센다(mx·mz 는 복제본)
+const PARTS = 1824 + CATALOG.filter((it) => it.spec).reduce((n, it) => n + it.spec.parts.reduce((a, p) => a + (p.mx ? 2 : 1) * (p.mz ? 2 : 1), 0), 0);
 
 // 간판 가구: 편집 순번 1~6(책장·선반·암체어·테이블·수납·소파 한 점씩)
 export const FEATURED = ['billy', 'kallax', 'poang', 'lack-side', 'malm-dresser', 'klippan'];
@@ -47,15 +50,15 @@ export function storySection(ctx, { N, toCollection }) {
   const stageUI = h('div', { class: 'story__ui' }, h('div', { class: 'shot__cap' }, seasons.el, chips.el, openFeat));
 
   const hero = h('article', { class: 'chapter chapter--hero', dataset: { ch: '0' } }, h('div', { class: 'copy' },
-    h('h1', { html: '백 개의 가구를<br><em>손바닥 위에.</em>' }),
-    h('p', { class: 'hero__lead' }, '도면을 뽑고, 재료를 자르고, 순서대로 붙이면 미니어처가 됩니다. 책장부터 소파까지 100가지 가구의 삼면도·재단표·조립 순서·3D 모델을 한곳에 담았습니다.'),
+    h('h1', { html: '백 개가 넘는 가구를<br><em>손바닥 위에.</em>' }),
+    h('p', { class: 'hero__lead' }, `도면을 뽑고, 재료를 자르고, 순서대로 붙이면 미니어처가 됩니다. 책장부터 소파까지 ${CATALOG.length}가지 가구의 삼면도·재단표·조립 순서·3D 모델을 한곳에 담았습니다.`),
     h('div', { class: 'hero__cta' },
       h('a', { class: 'btn btn--lg btn--mat', href: '#collection', onclick: (e) => toCollection(e) }, '컬렉션 보기'),
       h('a', { class: 'btn btn--lg', href: '#guide' }, '처음이라면: 만드는 법')),
     h('dl', { class: 'hero__facts' },
-      h('div', {}, h('dt', {}, '100'), h('dd', {}, '가구')),
-      h('div', {}, h('dt', {}, '138'), h('dd', {}, '크기·구성 변형')),
-      h('div', {}, h('dt', {}, '1,824'), h('dd', {}, '부품')),
+      h('div', {}, h('dt', {}, String(CATALOG.length)), h('dd', {}, '가구')),
+      h('div', {}, h('dt', {}, String(CATALOG.reduce((n, it) => n + 1 + it.variants.length, 0))), h('dd', {}, '크기·구성 변형')),
+      h('div', {}, h('dt', {}, PARTS.toLocaleString('ko-KR')), h('dd', {}, '부품')),
       h('div', {}, h('dt', {}, '1:6–1:48'), h('dd', {}, '다섯 가지 축척'))),
     h('p', { class: 'scrollcue' }, h('span', { html: icon('down') }), '스크롤하면 같은 가구가 도면으로 바뀝니다')));
   // 끝 장: 같은 모습을 실물과 도면으로 바꿔 본다

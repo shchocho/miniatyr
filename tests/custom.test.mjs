@@ -7,7 +7,8 @@ import { buildModel } from '../src/core/kit.js';
 import { cutList } from '../src/core/cutlist.js';
 import { buildSheets } from '../src/core/sheets.js';
 import * as EX from '../src/core/export.js';
-import { getItem, setMine, CATALOG } from '../src/data/catalog.js';
+import { getItem, setMine, CATALOG, CATS } from '../src/data/catalog.js';
+import { ORIGINALS } from '../src/data/originals.js';
 
 const steps = [{ phase: 'a', title: '조립', desc: '', tip: '' }];
 const mk = (parts, dims = [550, 550, 450], extra = {}) => ({ id: 'T', name: '시험', type: '테이블', dims, finish: { body: 'oak' }, steps, parts, ...extra });
@@ -80,12 +81,16 @@ test('기하 검사: 치수 오차·떠 있는 부품·깊은 겹침을 잡는�
   raw.parts.push({ k: 'box', name: '겹친 다리', size: [50, 400, 50], pos: [250, 200, 250], role: 'leg', phase: 'a' });
   const text = checkSpec(raw).issues.join(' | ');
   assert.match(text, /높이가 625mm/); assert.match(text, /떠 있는 부품: 상판/); assert.match(text, /다리↔겹친 다리/);
+  // 모델 전체가 몇 mm 뜬 것(휜 받침)은 떠 있는 부품이 아니다
+  const lifted = JSON.parse(JSON.stringify(TABLE));
+  for (const p of lifted.parts) p.pos[1] += 5;
+  assert.deepEqual(checkSpec(lifted).issues, []);
 });
 
-test('카탈로그: 내 가구는 getItem 으로 찾지만 100선 목록에는 섞이지 않는다', () => {
-  const item = specItem(cleanSpec({ ...TABLE, id: 'my-table' }).spec);
+test('카탈로그: 내 가구는 getItem 으로 찾지만 컬렉션 목록에는 섞이지 않는다', () => {
+  const item = specItem(cleanSpec({ ...TABLE, id: 'my-table' }).spec), before = CATALOG.length;
   setMine([item]);
-  assert.equal(getItem('my-table'), item); assert.equal(CATALOG.length, 100); assert.equal(getItem('billy').id, 'billy');
+  assert.equal(getItem('my-table'), item); assert.equal(CATALOG.length, before); assert.equal(getItem('billy').id, 'billy');
   setMine([{ ...item, id: 'billy' }]);
   assert.equal(getItem('billy').mine, undefined, '100선의 id 를 덮어쓰지 못한다');
   setMine([]);
@@ -103,4 +108,16 @@ test('저장했다 다시 읽어도 같은 가구다(id 가 잘리지 않는다)
   const once = cleanSpec({ ...TABLE, id: 'my-bentwood-cantilever-lounge-chair-2' }).spec;
   assert.equal(once.id, 'my-bentwood-cantilever-lounge-chair-2');
   assert.deepEqual(cleanSpec(JSON.parse(JSON.stringify(once))).spec, once);
+});
+
+test('오리지널(101~): 부품 목록이 검사를 통과하고, 분류·썸네일을 갖춘 컬렉션 가구로 이어진다', () => {
+  assert.ok(ORIGINALS.length > 0);
+  for (const { cat, spec } of ORIGINALS) {
+    const r = checkSpec(spec);
+    assert.deepEqual(r.errors, [], spec.id); assert.deepEqual(r.issues, [], spec.id);
+    assert.ok(cat !== 'all' && CATS.some((c) => c.id === cat), `${spec.id} 분류 ${cat}`);
+    const it = getItem(spec.id);
+    assert.ok(it.no > 100 && !it.mine && it.cat === cat, spec.id);
+    assert.ok(fs.existsSync(new URL(`../assets/thumbs/${spec.id}.webp`, import.meta.url)), `${spec.id} 썸네일(npm run thumbs -- 48 ${spec.id})`);
+  }
 });

@@ -3,7 +3,7 @@
 // GitHub Pages 같은 공개 사이트에는 이 기능이 무엇인지 알리는 자리만 남긴다: 모델을 부르는 길도, 연결 정보를 적는 칸도 없다.
 
 import { h, icon, store, toast } from './dom.js';
-import { checkSpec, specItem, retryText } from '../builders/custom.js';
+import { generate, specItem } from '../builders/custom.js';
 import { buildModel } from '../core/kit.js';
 import { modelSVG } from '../core/project.js';
 import { materialSvgStyle } from '../data/materials.js';
@@ -30,19 +30,6 @@ async function ask(text) {
   const byStatus = { 401: '이 서버의 가구 만들기는 서버를 연 사람만 쓸 수 있습니다.', 404: '이 서버에는 가구를 짜는 창구가 없습니다. npm start 로 실행해 주세요.', 503: '이 서버의 가구 만들기는 아직 잠겨 있습니다.' };
   if (!r.ok || !j || !j.spec) throw new Error((j && j.error) || byStatus[r.status] || '가구를 짜지 못했습니다.');
   return j.spec;
-}
-
-/** 한 번 짜고, 검사에 걸리면 걸린 곳을 알려 한 번만 더 시킨다. 둘 중 나은 쪽을 돌려준다. */
-async function generate(desc, onPhase) {
-  onPhase('부품 목록을 짜는 중');
-  const raw = await ask(desc), first = checkSpec(raw), bad = [...first.errors, ...first.issues];
-  if (!bad.length) return first;
-  onPhase('검사에 걸린 곳을 고치는 중');
-  let second = null;
-  try { second = checkSpec(await ask(retryText(desc, first.spec ? raw : null, bad))); } catch { /* 첫 결과로 판단 */ }
-  const best = second && second.spec && (!first.spec || second.issues.length <= first.issues.length) ? second : first;
-  if (!best.spec) throw new Error('두 번 시도했지만 쓸 수 있는 부품 목록이 나오지 않았습니다. 설명을 조금 바꿔 다시 해 보세요.');
-  return best;
 }
 
 export function makePage(root, ctx) {
@@ -109,7 +96,7 @@ export function makePage(root, ctx) {
     let phase = '';
     const tickStatus = () => say(`${phase} · ${Math.round((Date.now() - t0) / 1000)}초 (보통 30초~2분)`);
     timer = setInterval(tickStatus, 1000);
-    try { result = await generate(desc, (p) => { phase = p; tickStatus(); }); say(result.issues.length ? '만들었지만 검사에 걸린 곳이 있습니다.' : '만들었습니다. 검사를 통과했습니다.'); }
+    try { result = await generate(desc, ask, (p) => { phase = p; tickStatus(); }); say(result.issues.length ? '만들었지만 검사에 걸린 곳이 있습니다.' : '만들었습니다. 검사를 통과했습니다.'); }
     catch (err) { say(err.message, true); }
     clearInterval(timer); timer = null;
     busy = false; go.disabled = false; form.removeAttribute('aria-busy');

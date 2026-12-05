@@ -1,4 +1,4 @@
-// collection.js — 홈 아래 구간: 100종 컬렉션. 격자 · 크기 비교 · 3D 쇼룸 세 가지로 본다.
+// collection.js — 홈 아래 구간: 컬렉션(100선 + 오리지널). 격자 · 크기 비교 · 3D 쇼룸 세 가지로 본다.
 import { h, icon, thumb, no3, pips, esc, seg, toggleFullscreen } from './dom.js';
 import { CATALOG, CATS, searchText } from '../data/catalog.js';
 import { fmt, dimsText } from '../core/scale.js';
@@ -55,7 +55,7 @@ export function collectionSection(ctx, { N }) {
       room = new Showroom(host, {
         dark: ctx.isDark(), lowPower: ctx.lowPower, match: roomMatch,
         onOpen: (it) => { location.hash = `#item-${it.id}`; },
-        onProgress: (a, b) => { prog.firstChild.textContent = a >= b ? `방 16개 · 가구 ${b}개` : `가구 놓는 중 ${a}/${b}`; },
+        onProgress: (a, b) => { prog.firstChild.textContent = a >= b ? `방 ${room.rooms.length}개 · 가구 ${b}개` : `가구 놓는 중 ${a}/${b}`; },
         onFocus: (it, roomName) => {
           cardEl.hidden = !it; if (!it) return;
           cardName.textContent = it.name; cardType.textContent = `${it.ko} ${it.type} · ${roomName}`;
@@ -87,7 +87,7 @@ export function collectionSection(ctx, { N }) {
     if (SORT_FN[f.sort]) list = [...list].sort(SORT_FN[f.sort]);
     count.textContent = `${list.length}개 · 순번은 편집 큐레이션이며 판매 순위가 아닙니다`;
     if (f.view === 'room') {
-      // 쇼룸은 늘 100개가 제자리에 있고, 필터에 맞는 가구에만 노란 핀을 꽂는다
+      // 쇼룸은 늘 모든 가구가 제자리에 있고, 필터에 맞는 가구에만 노란 핀을 꽂는다
       roomMatch = list.length === CATALOG.length ? null : new Set(list.map((it) => it.id));
       if (!roomUI) { grid.className = 'room'; grid.replaceChildren(); openRoom(); }
       const key = roomMatch ? [...roomMatch].sort().join(',') : '';

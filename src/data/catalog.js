@@ -7,6 +7,8 @@ import { table, pedestalTable, gateleg, trayTable, leafTable, slabUnit, tLegDesk
 import { chair, upholsteredChair, tubeChair, foldingChair, shellChair, bentStool, triStool, tubeStool, stepStool, officeChair, foldingBarStool, chunkyChair, highChair, hoopChair } from '../builders/chair.js';
 import { sofa, poang, wingChair, frameArmchair } from '../builders/sofa.js';
 import { bed, daybed, bunk, kura, crib } from '../builders/bed.js';
+import { specItem } from '../builders/custom.js';
+import { ORIGINALS } from './originals.js';
 import { raskog, detolf, metalVitrine, clothesRack, trofast, playKitchen, bistroSet, globeLamp, coneLamp, floorLamp, tableLamp, standingMirror } from '../builders/special.js';
 
 export const CATS = [
@@ -515,9 +517,11 @@ const LIST = [
     blurb: '둥근 모서리 프레임에 받침 다리를 단 전신 거울. 미러 시트 한 장으로 방 전체가 넓어 보입니다.' },
 ];
 
-export const CATALOG = LIST.map((it, i) => ({ no: i + 1, variants: [], params: {}, ...it }));
+// 101번부터: MINIATYR 오리지널(부품 목록 JSON 으로 짓는 가구, originals.js). 내 가구와 같은 빌더를 쓰지만 컬렉션·쇼룸에 들어간다.
+const ORIG = ORIGINALS.map(({ cat, spec }) => ({ ...specItem(spec), mine: false, cat }));
+export const CATALOG = [...LIST, ...ORIG].map((it, i) => ({ variants: [], params: {}, ...it, no: i + 1 }));
 export const BY_ID = new Map(CATALOG.map((it) => [it.id, it]));
-// 내 가구(builders/custom.js 의 specItem): 100선 목록에는 넣지 않고 id 로만 찾는다. 화면 쪽(ui/dom.js)이 저장소에서 읽어 채운다.
+// 내 가구(builders/custom.js 의 specItem): 컬렉션 목록에는 넣지 않고 id 로만 찾는다. 화면 쪽(ui/dom.js)이 저장소에서 읽어 채운다.
 const MINE = new Map();
 export function setMine(items) { MINE.clear(); for (const it of items) MINE.set(it.id, it); }
 export const getItem = (id) => BY_ID.get(id) || MINE.get(id);
