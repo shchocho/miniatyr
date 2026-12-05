@@ -1,6 +1,6 @@
 // 의존성 없는 정적 서버. `npm start` → http://localhost:5173
 // 창구가 하나 있다: POST /api/furniture (말로 설명한 가구 → 부품 목록 JSON, 아래 furniture()). 기본은 이 PC 화면에서만 받는다.
-// 직접 띄운 서버에서는 MINIATYR_ORIGINS=https://그 주소 로 그 화면도 받게 한다. 그때는 앞에 둔 Caddy 가 이 창구를 비밀번호로 막는다.
+// 직접 띄운 서버에서는 MINIATYR_ORIGINS=https://그 주소 로 그 화면도 받게 한다. 그때는 앞에 둔 Caddy 가 이 창구를 서버 주인만 쓰게 막는다.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
