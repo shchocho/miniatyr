@@ -15,6 +15,31 @@ const post = (host, origin) => new Promise((resolve, reject) => {
   req.end('{"text":""}');
 });
 
+const get = (host, path) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port: PORT, path, headers: { host } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+  req.on('error', reject);
+  req.end();
+});
+
+test('정적 파일: 깨진 주소에 멈추지 않고, 숨김 폴더와 낯선 Host(DNS 리바인딩)는 막는다', async () => {
+  const server = await start(PORT);
+  const me = `localhost:${PORT}`;
+  try {
+    assert.equal(await get(me, '/index.html'), 200);
+    assert.equal(await get(`miniatyr.localhost:${PORT}`, '/index.html'), 200);
+    assert.equal(await get('miniatyr.example.test', '/index.html'), 200);
+    assert.equal(await get(me, '/%E0%A4%A'), 400);
+    assert.equal(await get(me, '//'), 400);
+    assert.equal(await get(me, '/index.html'), 200);   // 위 두 요청 뒤에도 서버가 살아 있다
+    assert.equal(await get(me, '/.git/HEAD'), 404);
+    assert.equal(await get(me, '/%5C.git%5CHEAD'), 404);
+    assert.equal(await get('evil.test', '/index.html'), 403);
+    assert.equal(await get(`evil.test:${PORT}`, '/index.html'), 403);
+  } finally {
+    server.close();
+  }
+});
+
 test('창구는 이 PC 와 MINIATYR_ORIGINS 의 화면에서만 받는다', async () => {
   const server = await start(PORT);
   try {

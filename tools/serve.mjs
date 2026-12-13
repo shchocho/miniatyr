@@ -56,19 +56,27 @@ function api(req, res, p) {
     let text = '';
     try { text = String(JSON.parse(body).text || '').trim(); } catch { /* 아래에서 거절 */ }
     if (!text) return send(400, { error: '가구 설명이 비어 있습니다.' });
+    if (busy) return send(429, { error: '앞선 가구를 아직 만들고 있습니다.' });   // 본문을 받는 사이에 다른 요청이 먼저 시작했을 때
     busy = true;
     try { send(200, { spec: await furniture(text) }); } catch (e) { send(502, { error: e.message }); } finally { busy = false; }
   });
 }
 
 export function start(p = port) {
+  const hosts = new Set([`localhost:${p}`, `127.0.0.1:${p}`, ...ORIGINS.map((o) => new URL(o).host)]);
   const server = http.createServer((req, res) => {
+    // DNS 리바인딩 막기: 이 PC 주소(*.localhost 포함)와 MINIATYR_ORIGINS 의 주소로 온 요청만 받는다
+    const host = req.headers.host || '';
+    if (!hosts.has(host) && !host.endsWith(`.localhost:${p}`)) { res.writeHead(403); res.end(); return; }
     if (req.url === '/api/furniture') return api(req, res, p);
-    let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let rel;
+    try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
     if (rel.endsWith('/')) rel += 'index.html';
     const file = path.join(root, rel);
     // 저장소 폴더 안만 내준다(D:miniatyr2 처럼 이름이 이어지는 옆 폴더도 막는다)
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
+    // 숨김 폴더·파일(.git·.claude 등)은 없는 것으로 친다
+    if (path.relative(root, file).split(path.sep).some((s) => s.startsWith('.'))) { res.writeHead(404); res.end(); return; }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
       res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
