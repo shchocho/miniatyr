@@ -49,6 +49,29 @@ test('좌표 규칙: ext 의 zy 는 [z, y], xz 는 [x, z], 휜 판 side 는 [z, 
   assert.deepEqual([b.min[0], b.max[0], b.min[1], b.max[1], b.min[2], b.max[2]].map(Math.round), [-325, 325, 0, 445, -300, 295]);
 });
 
+// 부품 메시가 닫혀 있고(모서리마다 면이 꼭 두 장) 바깥을 보는지(부피 > 0). 3D 프린트 STL 의 기본 조건이다.
+const solid = (g) => {
+  const key = (i) => g.pts[i].map((x) => x.toFixed(4)).join(), edges = new Map();
+  let vol = 0;
+  for (const [a, b, c] of g.tris) {
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) { const e = [key(p), key(q)].sort().join('|'); edges.set(e, (edges.get(e) || 0) + 1); }
+    const [A, B, C] = [a, b, c].map((i) => g.pts[i]);
+    vol += A[0] * (B[1] * C[2] - B[2] * C[1]) + A[1] * (B[2] * C[0] - B[0] * C[2]) + A[2] * (B[0] * C[1] - B[1] * C[0]);
+  }
+  return [...edges.values()].every((n) => n === 2) && vol > 0;
+};
+
+test('고리 테(처음 점 = 끝 점)는 끝면이 겹치지 않고, 위→아래로 적은 회전체도 바깥을 본다', () => {
+  const m = checkSpec(mk([
+    { k: 'tube', name: '관 고리', path: [[0, 100, 100], [100, 100, 100], [100, 100, -100], [-100, 100, -100], [-100, 100, 100], [0, 100, 100]], r: 5, corner: 20, role: 'metal', phase: 'a' },
+    { k: 'strip', name: '띠 고리', view: 'top', path: [[0, 100], [100, 100], [100, -100], [-100, -100], [-100, 100], [0, 100]], t: 3, w: 30, r: 20, pos: [0, 15, 0], role: 'metal', phase: 'a' },
+    { k: 'lathe', name: '거꾸로 적은 단면', profile: [[0, 100], [60, 100], [60, 0], [0, 0]], pos: [300, 0, 0], role: 'body', phase: 'a' },
+  ])).model;
+  const groups = EX.modelTriangles(m);
+  assert.equal(groups.length, 3);
+  for (const g of groups) assert.ok(solid(g), g.part.name);
+});
+
 test('신뢰 경계: 모르는 필드는 버리고, 글자에서 꺾쇠·따옴표를 뺀다', () => {
   const raw = JSON.parse(JSON.stringify(TABLE));
   raw.name = '<img src=x onerror="alert(1)">벤치'; raw.build = 'alert(1)'; raw.id = '../../Evil ID!!';

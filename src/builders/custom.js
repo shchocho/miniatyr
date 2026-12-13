@@ -3,7 +3,7 @@
 // cleanSpec 이 아는 필드만 골라 새 객체로 옮기고, 글자는 꺾쇠·따옴표를 뺀다. 코드는 실행하지 않는다.
 
 import { buildModel } from '../core/kit.js';
-import { orientedMesh, triangulate, stripProfile, V } from '../core/geom.js';
+import { orientedMesh, triangulate, stripProfile, filletPath, polyCCW, insetPoly, V } from '../core/geom.js';
 import { MATERIALS } from '../data/materials.js';
 
 export const SPEC_ROLES = 'body top leg frame front back slat drawer knob metal glass mirror fabric cushion seat mattress pillow plastic wheel shade'.split(' ');
@@ -93,6 +93,9 @@ export function cleanSpec(raw) {
   return { spec: errors.length ? null : spec, errors: errors.slice(0, 12) };
 }
 
+/** 처음 점과 끝 점이 같은 경로(쟁반 테두리 같은 고리). 열린 선으로 지으면 두 끝면이 한자리에 겹친다. */
+const isLoop = (path) => path.length > 3 && path[0].every((x, i) => Math.abs(x - path[path.length - 1][i]) < 1e-6);
+
 /** 검사를 통과한 spec 의 부품을 Kit 에 올린다. */
 export function addParts(k, spec) {
   for (const p of spec.parts) {
@@ -104,10 +107,20 @@ export function addParts(k, spec) {
     else if (p.k === 'sph') k.sph(p.name, p.r, at, o);
     else if (p.k === 'lathe') k.lathe(p.name, p.profile, at, o);
     else if (p.k === 'ext') k.ext(p.name, p.pts, p.t, p.plane, at, o);
-    else if (p.k === 'tube') k.tube(p.name, p.path, p.r, { ...o, corner: p.corner, pos: at });
+    else if (p.k === 'tube') {
+      const loop = isLoop(p.path);
+      k.tube(p.name, loop ? p.path.slice(0, -1) : p.path, p.r, { ...o, corner: p.corner, pos: at, closed: loop });
+    }
     // 휜 판: 중심선만 받아 두께 t 의 띠 윤곽을 만든다. 굽힘 반지름이 두께보다 작으면 안쪽 면이 접히므로 t 로 올린다.
-    else if (p.k === 'strip') k.ext(p.name, stripProfile(p.path, p.t, p.path.length > 2 ? Math.max(p.r || 0, p.t) : 0, 8), p.w, VIEW_PLANE[p.view], at,
-      { ...o, note: '얇은 무늬목을 겹쳐 휘거나, 합판에서 윤곽대로 오려 냄' });
+    else if (p.k === 'strip') {
+      const r = p.path.length > 2 ? Math.max(p.r || 0, p.t) : 0, so = { ...o, note: '얇은 무늬목을 겹쳐 휘거나, 합판에서 윤곽대로 오려 냄' };
+      if (!isLoop(p.path)) k.ext(p.name, stripProfile(p.path, p.t, r, 8), p.w, VIEW_PLANE[p.view], at, so);
+      else {
+        // 고리 띠: 중심선을 둥글린 닫힌 윤곽의 바깥(t/2)을 두께 t 의 빈 테두리로 민다
+        const c = polyCCW(filletPath(p.path.slice(0, -1).map(([a, b]) => [a, b, 0]), r, 8, true).map(([a, b]) => [a, b]));
+        k.ext(p.name, insetPoly(c, -p.t / 2), p.w, VIEW_PLANE[p.view], at, { ...so, wall: p.t });
+      }
+    }
   }
   k.flow(spec.steps.map((s) => [s.phase, s.title, s.desc, s.tip]));
 }

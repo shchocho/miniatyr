@@ -157,6 +157,13 @@ export function meshLathe(profile, seg = 24, closed = false) {
     if (A.length > 1) f.push([...A]);
     if (Z.length > 1) f.push([...Z].reverse());
   }
+  // 단면을 아래→위로 적든 위→아래로 적든 면이 바깥을 보게 한다(부피가 음수면 안팎이 뒤집힌 것)
+  let vol = 0;
+  for (const q of f) for (let i = 1; i < q.length - 1; i++) {
+    const a = v[q[0]], b = v[q[i]], c = v[q[i + 1]];
+    vol += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  if (vol < 0) for (const q of f) q.reverse();
   return { v, f };
 }
 
