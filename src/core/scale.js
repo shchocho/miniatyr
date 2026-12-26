@@ -26,15 +26,12 @@ export const snapSheet = (mini) => nearest(SHEET_STOCK, Math.max(mini, 0.01));
 export const snapRod = (mini) => nearest(ROD_STOCK, Math.max(mini, 0.01));
 
 export const r1 = (x) => Math.round(x * 10) / 10;
-export const r2 = (x) => Math.round(x * 100) / 100;
 
 /** mm 값을 읽기 좋은 문자열로. */
 export function fmt(x, digits = 1) {
   const v = Math.round(x * 10 ** digits) / 10 ** digits;
   return Number.isInteger(v) ? String(v) : v.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '');
 }
-
-export const mini = (real, n) => real / n;
 
 /** 실물 치수 → "66.7 × 23.3 × 168.3" */
 export function dimsText(dims, n = 1, digits = 1) {

@@ -285,4 +285,3 @@ export function crib(k, s) {
   ]);
 }
 
-export { strut };

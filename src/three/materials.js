@@ -23,10 +23,9 @@ export function patchShaderChunks() {
     iblDiffuse.missing = true;
   }
 }
-const withIbl = (m) => {
-  m.onBeforeCompile = (shader) => { shader.uniforms.uIblDiffuse = iblDiffuse; };
-  return m;
-};
+/** 재질이 주변광(IBL) 확산 세기를 u 값으로 받게 한다. 장면마다 자기 값을 쓸 수 있다(스테이지·쇼룸). */
+export const iblHook = (u) => (m) => { m.onBeforeCompile = (shader) => { shader.uniforms.uIblDiffuse = u; }; return m; };
+const withIbl = iblHook(iblDiffuse);
 
 const WARM = new THREE.Color('#ffd9a8');
 
@@ -91,7 +90,7 @@ export class MaterialLib {
     const d = MATERIALS[key] || MATERIALS.white;
     this._key = key;
     const m = this._make(d);
-    if (this.ibl && m.onBeforeCompile) { const u = this.ibl; m.onBeforeCompile = (shader) => { shader.uniforms.uIblDiffuse = u; }; }
+    if (this.ibl && m.onBeforeCompile) iblHook(this.ibl)(m);
     m.name = key;
     this.cache.set(key, m);
     return m;

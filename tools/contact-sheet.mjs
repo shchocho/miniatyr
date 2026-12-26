@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { CATALOG } from '../src/data/catalog.js';
 import { buildModel } from '../src/core/kit.js';
 import { modelSVG } from '../src/core/project.js';
-import { materialOf } from '../src/data/materials.js';
+import { materialSvgStyle } from '../src/data/materials.js';
 
 const require = createRequire(import.meta.url);
 const out = process.argv[2] || '/tmp/sheet';
@@ -17,11 +17,7 @@ for (const it of CATALOG) {
   if (only ? !only.includes(it.id) : (it.no < from || it.no > to)) continue;
   const m = buildModel(it, { N: 12 });
   const fin = it.finishes[0];
-  const svg = modelSVG(m, { yaw, pitch: 22, style: (p) => {
-    const mat = materialOf(p.role, fin);
-    if (mat.t === 'glass') return { fill: mat.c, fo: 0.3, stroke: '#35504a', shade: true };
-    return { fill: mat.c, stroke: '#1b2420', shade: true };
-  } });
+  const svg = modelSVG(m, { yaw, pitch: 22, style: (p) => materialSvgStyle(p.role, fin) });
   cells += `<figure><div class="pic">${svg}</div><figcaption>${it.no} ${it.id} · ${m.parts.length}p</figcaption></figure>`;
 }
 const cols = only ? Math.min(4, only.length) : 5;

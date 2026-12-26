@@ -3,6 +3,7 @@
 // 삼면도·등각도·분해도·조립도가 모두 이 함수 하나에서 나온다.
 
 import { orientedMesh, faceNormal, V } from './geom.js';
+import { round2, hexRgb } from './math.js';
 
 const D2R = Math.PI / 180;
 
@@ -80,7 +81,6 @@ function order(items, T) {
   return res;
 }
 
-const r2 = (x) => Math.round(x * 100) / 100;
 
 /**
  * @returns {{ items: Array<{part, faces: Array<{d:string, shade:number, edges:string, n:number[]}>, sb:number[], cx:number, cy:number}>, bbox:number[] }}
@@ -135,7 +135,7 @@ export function projectParts(parts, opts = {}) {
     for (const fi of list) {
       const face = m.f[fi], nrm = m.fn[fi];
       let d = '', e = '';
-      for (let k = 0; k < face.length; k++) d += `${k ? 'L' : 'M'}${r2(sx[face[k]])} ${r2(sy[face[k]])}`;
+      for (let k = 0; k < face.length; k++) d += `${k ? 'L' : 'M'}${round2(sx[face[k]])} ${round2(sy[face[k]])}`;
       d += 'Z';
       for (let k = 0; k < face.length; k++) {
         const g = m.adj[fi][k];
@@ -145,7 +145,7 @@ export function projectParts(parts, opts = {}) {
         else draw = false;
         if (draw) {
           const a = face[k], b = face[(k + 1) % face.length];
-          e += `M${r2(sx[a])} ${r2(sy[a])}L${r2(sx[b])} ${r2(sy[b])}`;
+          e += `M${round2(sx[a])} ${round2(sy[a])}L${round2(sx[b])} ${round2(sy[b])}`;
         }
       }
       faces.push({ d, e, shade: Math.max(0, V.dot(nrm, L)), n: nrm });
@@ -158,9 +158,8 @@ export function projectParts(parts, opts = {}) {
   return { items: out, bbox };
 }
 
-const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 export function shadeColor(c, s) {
-  const [r, g, b] = hex(c), k = 0.6 + 0.48 * s;
+  const [r, g, b] = hexRgb(c), k = 0.6 + 0.48 * s;
   const f = (x) => Math.max(0, Math.min(255, Math.round(k <= 1 ? x * k : x + (255 - x) * (k - 1) * 1.6)));
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
@@ -200,5 +199,5 @@ export function modelSVG(model, o = {}) {
   const [x0, y0, x1, y1] = proj.bbox, w = x1 - x0, h = y1 - y0, pad = Math.max(w, h) * (o.pad ?? 0.04);
   const sw = Math.max(w, h) * (o.stroke ?? 0.0022);
   const body = projectionSVG(proj, o.style || (() => ({ fill: '#ffffff', stroke: '#16201c' })), { sw });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(x0 - pad)} ${r2(y0 - pad)} ${r2(w + 2 * pad)} ${r2(h + 2 * pad)}" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round2(x0 - pad)} ${round2(y0 - pad)} ${round2(w + 2 * pad)} ${round2(h + 2 * pad)}" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 }

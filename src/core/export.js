@@ -18,9 +18,9 @@ export function modelTriangles(model, { includeOpt = false } = {}) {
   return out;
 }
 
-/** 부품을 눕혀 출력판에 나란히 놓은 키트(3D 프린트용). */
-export function kitTriangles(model, { bed = 200, gap = 3 } = {}) {
-  const N = model.N, items = [];
+/** 부품을 눕혀 출력판에 나란히 놓은 키트(3D 프린트용). bed = 판의 [폭, 깊이, …] mm. */
+export function kitTriangles(model, { bed = [200, 200], gap = 3 } = {}) {
+  const N = model.N, items = [], [W, D] = bed;
   for (const p of model.parts) {
     if (p.inner || p.opt) continue;
     const m = localMesh(p, 1), bb = bboxOf(m.v);
@@ -37,8 +37,8 @@ export function kitTriangles(model, { bed = 200, gap = 3 } = {}) {
   let x = 0, y = 0, rowH = 0, plate = 0;
   const plates = [[]];
   for (const it of items) {
-    if (x + it.w > bed && x > 0) { x = 0; y += rowH + gap; rowH = 0; }
-    if (y + it.h > bed && y > 0) { plate++; plates.push([]); x = 0; y = 0; rowH = 0; }
+    if (x + it.w > W && x > 0) { x = 0; y += rowH + gap; rowH = 0; }
+    if (y + it.h > D && y > 0) { plate++; plates.push([]); x = 0; y = 0; rowH = 0; }
     plates[plate].push({ ...it, pts: it.pts.map((q) => [q[0] + x, q[1] + y, q[2]]) });
     x += it.w + gap; rowH = Math.max(rowH, it.h);
   }
@@ -91,16 +91,18 @@ export function toDXF(list, { sheetW = 300, sheetH = 200 } = {}) {
   };
   for (const g of nested.groups) {
     const layer = `T${fmt(g.t, 1).replace('.', '_')}_${g.kind === '투명판' ? 'CLEAR' : g.kind === '띠' ? 'BAND' : g.kind === '종이 전개도' ? 'PAPER' : 'SHEET'}`;
-    for (const sh of g.sheets) {
-      poly([[0, oy], [sheetW, oy], [sheetW, oy + sheetH], [0, oy + sheetH]], 'FRAME');
+    // 판보다 큰 부품은 빠뜨리지 않고 자기 크기의 틀에 하나씩 따로 넣는다
+    const sheets = [...g.sheets.map(({ placed }) => ({ W: sheetW, H: sheetH, placed })), ...g.over.map((it) => ({ W: it.w, H: it.h, placed: [{ ...it, x: 0, y: 0 }] }))];
+    for (const sh of sheets) {
+      poly([[0, oy], [sh.W, oy], [sh.W, oy + sh.H], [0, oy + sh.H]], 'FRAME');
       for (const p of sh.placed) {
-        const x = p.x, y = oy + sheetH - p.y; // DXF는 Y가 위
+        const x = p.x, y = oy + sh.H - p.y; // DXF는 Y가 위
         if (p.pts) poly(p.pts.map((q) => [x + q[0], y - q[1]]), layer);
         else if (p.circle) ent += `0\nCIRCLE\n8\n${layer}\n10\n${(x + p.w / 2).toFixed(3)}\n20\n${(y - p.h / 2).toFixed(3)}\n40\n${(p.w / 2).toFixed(3)}\n`;
         else poly([[x, y], [x + p.w, y], [x + p.w, y - p.h], [x, y - p.h]], layer);
         ent += `0\nTEXT\n8\nLABEL\n10\n${(x + p.w / 2).toFixed(3)}\n20\n${(y - p.h / 2).toFixed(3)}\n40\n${Math.max(1.5, Math.min(4, Math.min(p.w, p.h) * 0.4)).toFixed(2)}\n1\n${p.label}\n`;
       }
-      oy += sheetH + 10;
+      oy += sh.H + 10;
     }
   }
   return `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${ent}0\nENDSEC\n0\nEOF\n`;
@@ -180,4 +182,3 @@ export function printability(list, minWall = 0.8) {
   return { ok: thin.length === 0, thin, minWall };
 }
 
-export { flatPiece, faceNormal };

@@ -23,11 +23,6 @@ export function caster(k, x, z, h, o = {}) {
   k.cyl('바퀴 축', Math.min(8, wr * 0.4), h - wr, [x, wr + (h - wr) / 2, z], { role: 'metal', phase: o.phase || 'base', group: '받침', ex: [0, -1, 0] });
 }
 
-/** 네 귀퉁이에 같은 부품을 놓는다. fn(x, z, sx, sz) */
-export function corners(xh, zh, fn) {
-  for (const sx of [1, -1]) for (const sz of [1, -1]) fn(sx * xh, sz * zh, sx, sz);
-}
-
 /** a → b 를 잇는 각재(상자). 두 점 사이를 기울어진 막대로 채운다(XY 또는 ZY 평면). */
 export function strut(k, name, a, b, sec, o = {}) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];

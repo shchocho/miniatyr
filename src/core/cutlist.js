@@ -207,21 +207,30 @@ export function linearPlan(list, stockLen = 300, kerf = 1) {
   return out;
 }
 
-/** 필요한 도구·재료 체크리스트. */
+/** 필요한 도구·재료 체크리스트. items[].rows = 그 재료로 만드는 재단표 부호. */
 export function shoppingList(list, model) {
-  const need = new Map();
-  const add = (k, v) => need.set(k, (need.get(k) || 0) + v);
+  const need = new Map(), per = { 'cm²': 100, 'cm³': 1000, mm: 1, 개: 1 };   // 재는 단위 → mm·mm²·mm³ 몇 개인가
   for (const r of list.rows) {
     if (r.opt) continue;
-    const m = r.mini;
-    if (r.stock === 'sheet' || r.stock === 'profile' || r.stock === 'disc') add(`${fmt(r1(m.t))}mm 판재 (${r.material})`, (m.l || m.d) * (m.w || m.d) * r.qty);
-    else if (r.stock === 'film') add(`${fmt(r1(m.t))}mm 투명판`, m.l * m.w * r.qty);
-    else if (r.stock === 'stick') add(`${fmt(m.a)} × ${fmt(m.b)}mm 각재`, m.l * r.qty);
-    else if (r.stock === 'rod') add(`Ø${fmt(m.d)}mm 환봉`, m.l * r.qty);
-    else if (r.stock === 'wire') add(`Ø${fmt(m.d)}mm 철사`, m.l * r.qty);
-    else if (r.stock === 'foam') add('스펀지 + 원단', m.l * m.w * r.qty);
+    const m = r.mini, add = (name, unit, v) => {
+      const x = need.get(name) || { name, unit, v: 0, rows: [] };
+      x.v += v * r.qty; x.rows.push(r.label); need.set(name, x);
+    };
+    switch (r.stock) {
+      case 'sheet': case 'profile': case 'disc': add(`${fmt(r1(m.t))}mm 판재 (${r.material})`, 'cm²', (m.l || m.d) * (m.w || m.d)); break;
+      case 'film': add(`${fmt(r1(m.t))}mm 투명판`, 'cm²', m.l * m.w); break;
+      case 'band': add(`띠 (${r.material})`, 'cm²', m.l * m.w); break;
+      case 'cone': add(`전개도 종이 (${r.material})`, 'cm²', Math.PI * m.d * m.l); break;
+      case 'foam': add('스펀지 + 원단', 'cm²', m.l * m.w); break;
+      case 'block': add(`덩어리 (${r.material})`, 'cm³', m.l * m.w * m.t); break;
+      case 'stick': add(`${fmt(m.a)} × ${fmt(m.b)}mm 각재`, 'mm', m.l); break;
+      case 'rod': add(`Ø${fmt(m.d)}mm 환봉`, 'mm', m.l); break;
+      case 'wire': add(`Ø${fmt(m.d)}mm 철사`, 'mm', m.l); break;
+      case 'turn': add(`Ø${fmt(m.d)}mm 깎는 부품 (${r.material})`, 'mm', m.l); break;
+      case 'bead': add(`Ø${fmt(m.d)}mm ${r.material}`, '개', 1); break;
+    }
   }
-  const items = [...need.entries()].map(([name, v]) => ({ name, amount: name.includes('판') || name.includes('스펀지') ? `약 ${fmt(v / 100, 0)} cm²` : `약 ${fmt(v, 0)} mm` }));
+  const items = [...need.values()].map(({ name, unit, v, rows }) => ({ name, rows, amount: unit === '개' ? `${v}개` : `약 ${fmt(Math.max(1, v / per[unit]), 0)} ${unit}` }));
   const roles = new Set(model.parts.map((p) => p.role));
   const tools = ['커터 칼과 쇠자', '커팅 매트', '목공 본드(또는 순간접착제)', '사포 400·800방', '마스킹 테이프', '핀셋'];
   if (model.parts.some((p) => p.kind === 'tube')) tools.push('롱노즈 플라이어(철사 구부리기)');

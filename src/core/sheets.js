@@ -4,6 +4,7 @@
 import { projectParts, projectionSVG, VIEWS, isoView } from './project.js';
 import { cutList, nest, flatPiece } from './cutlist.js';
 import { fmt } from './scale.js';
+import { round2 as r } from './math.js';
 
 export const PAGE = { w: 297, h: 210 };
 export const SHEET_STYLES = {
@@ -13,7 +14,6 @@ export const SHEET_STYLES = {
 };
 const MONO = "'IBM Plex Mono','SF Mono',Menlo,Consolas,monospace";
 const SANS = "'IBM Plex Sans KR','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif";
-const r = (x) => Math.round(x * 100) / 100;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function txt(x, y, s, o = {}) {
@@ -148,10 +148,14 @@ function sheetEX(model, ctx) {
   const sides = [marks.filter((m) => m.p[0] < mid), marks.filter((m) => m.p[0] >= mid)];
   sides.forEach((arr, si) => {
     arr.sort((a, b) => a.p[1] - b.p[1]);
-    const bx = si === 0 ? 20 : 180, n = arr.length, y0 = 22, y1 = 166;
+    const bx = si === 0 ? 20 : 180, n = arr.length, y0 = 22, y1 = 166, gap = Math.min(7.4, (y1 + 8 - 16) / Math.max(1, n - 1));
     arr.forEach((m, i) => {
       const by = n === 1 ? (y0 + y1) / 2 : Math.max(y0, Math.min(y1, m.p[1] * 0.5 + (y0 + ((y1 - y0) * (i + 0.5)) / n) * 0.5));
-      m.by = i > 0 ? Math.max(by, arr[i - 1].by + 7.4) : by;
+      m.by = i > 0 ? Math.max(by, arr[i - 1].by + gap) : by;
+    });
+    // 아래로 밀려 표제란까지 내려간 기호는 밑에서부터 다시 올린다
+    for (let i = n - 1, lim = y1 + 8; i >= 0; i--, lim -= gap) arr[i].by = Math.min(arr[i].by, lim);
+    arr.forEach((m) => {
       s += ln(m.p[0], m.p[1], bx + (si === 0 ? 3.2 : -3.2), m.by, S.dim, 0.14);
       s += `<circle cx="${r(m.p[0])}" cy="${r(m.p[1])}" r="0.55" fill="${S.dim}"/>`;
       s += `<circle cx="${bx}" cy="${r(m.by)}" r="3.2" fill="${S.bg}" stroke="${S.ink}" stroke-width="0.25"/>`;
@@ -167,7 +171,7 @@ function sheetEX(model, ctx) {
   s += ln(tx, hy + 1.4, tx + tw, hy + 1.4, S.ink, 0.25);
   for (let i = 0; i < max; i++) {
     const rw = rows[i], y = hy + 5 + i * rh;
-    s += txt(tx, y, rw.label, { size: 2.4, fill: S.ink, mono: true, weight: 600 }) + txt(tx + 9, y, rw.name.slice(0, 12), { size: 2.4, fill: S.ink }) + txt(tx + 46, y, String(rw.qty), { size: 2.4, fill: S.ink, mono: true, anchor: 'end' }) + txt(tx + tw, y, rw.dim, { size: 2.2, fill: S.ink, mono: true, anchor: 'end' });
+    s += txt(tx, y, rw.label, { size: 2.4, fill: S.ink, mono: true, weight: 600 }) + txt(tx + 9, y, rw.name.slice(0, 14), { size: 2.4, fill: S.ink }) + txt(tx + 46, y, String(rw.qty), { size: 2.4, fill: S.ink, mono: true, anchor: 'end' }) + txt(tx + tw, y, rw.dim, { size: 2.2, fill: S.ink, mono: true, anchor: 'end' });
     s += ln(tx, y + 1.5, tx + tw, y + 1.5, S.thin, 0.08);
   }
   if (rows.length > max) s += txt(tx, hy + 5 + max * rh + 1, `외 ${rows.length - max}종 — 부품도 참조`, { size: 2.1, fill: S.thin });
@@ -251,6 +255,9 @@ function sheetsCT(model, ctx) {
 }
 
 // ---------------------------------------------------------------- 5. 조립도
+/** 띄어쓰기에서 줄을 바꾼다(한 줄에 n자까지). */
+export const wrapWords = (text, n) => text.split(' ').reduce((out, w) => { const l = out.length - 1; if (l >= 0 && out[l].length + 1 + w.length <= n) out[l] += ` ${w}`; else out.push(w); return out; }, []);
+
 function sheetsAS(model, ctx) {
   const { S } = ctx, steps = model.steps, out = [], per = 6, view = isoView(35, 24);
   const all = model.parts.filter((p) => !p.opt);
@@ -267,13 +274,15 @@ function sheetsAS(model, ctx) {
       s += `<g transform="translate(${r(gx)} ${r(gy)}) scale(${r(k * 1000) / 1000})" stroke-linejoin="round" stroke-linecap="round">${body}</g>`;
       s += `<rect x="${r(x0 + 4)}" y="${r(y0 + 4)}" width="8.4" height="8.4" fill="${S.ink}"/>` + txt(x0 + 8.2, y0 + 10.4, String(st.n), { size: 5.4, anchor: 'middle', fill: S.bg, mono: true, weight: 700 });
       s += txt(x0 + 15, y0 + 8, st.title, { size: 3.3, fill: S.ink, weight: 700 });
-      const d = st.desc.length > 44 ? [st.desc.slice(0, 44), st.desc.slice(44, 88) + (st.desc.length > 88 ? '…' : '')] : [st.desc];
-      d.forEach((t, j) => { s += txt(x0 + 15, y0 + 12.2 + j * 3.2, t, { size: 2, fill: S.thin }); });
+      wrapWords(st.desc, 44).forEach((t, j) => { s += txt(x0 + 15, y0 + 12.2 + j * 3.2, t, { size: 2, fill: S.thin }); });
     });
     out.push({ id: `as${pg + 1}`, code: `05-${pg + 1}`, title: `조립도 ${pg + 1}`, scale: 'NTS', body: s });
   }
   return out;
 }
+
+/** YYYY-MM-DD(이 기기의 시간대). toISOString 은 UTC 라 한국에서는 오전 9시 전에 어제가 된다. */
+export const localDate = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
 
 /** 한 모델의 전체 도면 세트. */
 export function buildSheets(model, opts = {}) {
@@ -281,7 +290,7 @@ export function buildSheets(model, opts = {}) {
   const ctx = { S, N, list };
   const raw = [sheetGA(model, ctx), sheetEX(model, ctx), ...sheetsPT(model, ctx), ...sheetsCT(model, ctx), ...sheetsAS(model, ctx)];
   const it = model.item, [W, H, D] = model.bbox.size;
-  const date = opts.date || new Date().toISOString().slice(0, 10);
+  const date = opts.date || localDate();
   return raw.map((sh, i) => {
     const meta = {
       name: it.name, sub: `${it.type}${model.variant ? ` · ${model.variant.label}` : ''}${opts.finish ? ` · ${opts.finish}` : ''}`,

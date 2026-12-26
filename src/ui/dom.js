@@ -1,4 +1,7 @@
-// dom.js — DOM 헬퍼, 아이콘, 토스트, 3D 틸트, 저장소, 파일 저장.
+// dom.js — DOM 헬퍼, 아이콘, 토스트, 저장소, 파일 저장.
+import { DEFAULT_PRINTER, printerId, layerMode } from '../data/printers.js';
+import { cleanSpec, specItem } from '../builders/custom.js';
+import { setMine } from '../data/catalog.js';
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -6,7 +9,8 @@ export function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k === 'html') el.innerHTML = v;
-    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    // CSS 변수(--p 등)는 Object.assign 으로는 들어가지 않아 setProperty 로 넣는다
+    else if (k === 'style' && typeof v === 'object') for (const [p, x] of Object.entries(v)) { if (p.startsWith('--')) el.style.setProperty(p, x); else el.style[p] = x; }
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'dataset') Object.assign(el.dataset, v);
     else el.setAttribute(k, v === true ? '' : v);
@@ -15,8 +19,6 @@ export function h(tag, attrs, ...kids) {
   return el;
 }
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const $ = (sel, root = document) => root.querySelector(sel);
-export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
@@ -32,6 +34,7 @@ const P = {
   next: '<path d="m10 6 6 6-6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   down: '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/>',
+  up: '<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14"/>',
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   grid: '<path d="M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM13 13h7v7h-7Z"/>',
   bars: '<path d="M4 20V10M9.3 20V4M14.6 20v-7M20 20V8"/>',
@@ -44,15 +47,34 @@ const P = {
   spin: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21Z"/><path d="M4 21V5.5M8 7.5h8"/>',
   bench: '<path d="M3 9h18v3H3ZM5.5 12v8M18.5 12v8M9 9V5.5h6V9"/>',
+  pen: '<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19ZM14 6.5l3.5 3.5"/>',
   home: '<path d="m3.5 11 8.5-7 8.5 7M6 9.5V20h12V9.5"/>',
   pillow: '<path d="M4 8.5c2.5-2 13.500-2 16 0 1 2.300 1 4.700 0 7-2.500 2-13.500 2-16 0-1-2.300-1-4.700 0-7Z"/>',
   camera: '<path d="M4 8h3l1.500-2.500h7L17 8h3v11H4Z"/><circle cx="12" cy="13.300" r="3.300"/>',
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  leaf: '<path d="M5 19c0-8.500 5-13.500 14-14 0 9-5 14-14 14Zm0 0 8-8"/>',
 };
 export function icon(name, cls) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${P[name] || ''}</svg>`;
 }
-export const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="var(--mat)"/><path d="M6 11h20M6 16h20M6 21h20M11 6v20M16 6v20M21 6v20" stroke="rgba(236,246,241,.28)" stroke-width="1"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" fill="var(--tape)" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/><path d="m9 12 7 4 7-4M16 16v8" fill="none" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+/**
+ * 버튼 하나만 눌려 있는 세그먼트. items: [[value, 글자, 추가 속성?], …] → { el, set(value) }.
+ * 눌림 표시는 value 로 맞춘다(보이는 글자로 찾지 않는다: 문구를 바꿔도 깨지지 않게).
+ */
+export function seg(items, { label, value, mono = false, base = 'seg', cls = '', onSelect } = {}) {
+  const el = h('div', { class: [base, mono ? 'seg--mono' : '', cls].filter(Boolean).join(' '), role: 'group', 'aria-label': label },
+    items.map(([v, text, attrs]) => h('button', { type: 'button', ...attrs, dataset: { v: String(v) }, 'aria-pressed': String(v === value), onclick: () => { set(v); if (onSelect) onSelect(v); } }, text)));
+  function set(v) { for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); }
+  return { el, set };
+}
+/** 안내 상자: 아이콘 + 글. html 은 이미 이스케이프한 문자열이어야 한다. */
+export const note = (html, { warn = false } = {}) => h('div', { class: warn ? 'note note--warn' : 'note', html: `${icon(warn ? 'warn' : 'info')}<span>${html}</span>` });
+/** 전체 화면 켜고 끄기(지원하지 않는 기기에서는 아무 일도 하지 않는다). */
+export function toggleFullscreen(el) {
+  (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen())?.catch?.(() => {});
+}
+
+export const LOGO ='<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="var(--mat)"/><path d="M6 11h20M6 16h20M6 21h20M11 6v20M16 6v20M21 6v20" stroke="rgba(236,246,241,.28)" stroke-width="1"/><path d="m16 8 7 4v8l-7 4-7-4v-8Z" fill="var(--tape)" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/><path d="m9 12 7 4 7-4M16 16v8" fill="none" stroke="var(--on-tape)" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 
 // ---------------------------------------------------------------- 토스트
 let toastBox = null;
@@ -63,41 +85,21 @@ export function toast(msg, ms = 2600) {
   setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, ms);
 }
 
-// ---------------------------------------------------------------- 3D 틸트 (포인터를 따라 기울고 빛 반사가 움직인다)
-export function tilt(container, selector, max = 7) {
-  const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!fine || calm) return () => {};
-  let cur = null;
-  const move = (e) => {
-    const el = e.target.closest(selector);
-    if (cur && cur !== el) reset(cur);
-    cur = el;
-    if (!el) return;
-    const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    el.style.setProperty('--ry', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
-    el.style.setProperty('--rx', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
-    el.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
-    el.style.setProperty('--gy', `${(y * 100).toFixed(1)}%`);
-  };
-  const reset = (el) => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); };
-  const leave = () => { if (cur) reset(cur); cur = null; };
-  container.addEventListener('pointermove', move);
-  container.addEventListener('pointerleave', leave);
-  return () => { container.removeEventListener('pointermove', move); container.removeEventListener('pointerleave', leave); };
-}
-
 // ---------------------------------------------------------------- 저장소 (브라우저에만 남는 개인 설정·진행 기록)
 const KEY = 'miniatyr.v1';
-const DEF = { N: 12, fit: false, theme: 'system', sheetStyle: 'paper', mmpx: 96 / 25.4, items: {} };
+// printer · printLayer: 3D 출력 기준 프린터와 층 모드(src/data/printers.js)
+const DEF = { N: 12, fit: false, theme: 'system', sheetStyle: 'paper', season: 'spring', mmpx: 96 / 25.4, printer: DEFAULT_PRINTER, printLayer: 'fine', items: {}, mine: [] };
 /** 저장된 값·가져온 백업은 믿지 않는다: 아는 필드만, 아는 형태로만 받아들인다. */
 function sanitize(raw) {
-  const o = raw && typeof raw === 'object' ? raw : {}, out = { ...DEF, items: {} };
+  const o = raw && typeof raw === 'object' ? raw : {}, out = { ...DEF, items: {}, mine: [] };
   if ([6, 12, 18, 24, 48].includes(o.N)) out.N = o.N;
   out.fit = o.fit === true;
   if (['system', 'light', 'dark'].includes(o.theme)) out.theme = o.theme;
   if (['paper', 'blueprint', 'night'].includes(o.sheetStyle)) out.sheetStyle = o.sheetStyle;
+  if (['spring', 'summer', 'autumn', 'winter'].includes(o.season)) out.season = o.season;
   if (Number.isFinite(o.mmpx) && o.mmpx >= 2.4 && o.mmpx <= 6.5) out.mmpx = o.mmpx;
+  out.printer = printerId(o.printer);
+  out.printLayer = layerMode(o.printLayer);
   if (o.items && typeof o.items === 'object') {
     for (const [id, v] of Object.entries(o.items).slice(0, 400)) {
       if (!/^[a-z0-9-]{1,40}$/.test(id) || !v || typeof v !== 'object') continue;
@@ -109,22 +111,40 @@ function sanitize(raw) {
       out.items[id] = it;
     }
   }
+  // 내 가구(말로 설명해 만든 부품 목록): cleanSpec 을 통과한 것만, id 는 my- 로 시작하고 겹치지 않게
+  for (const raw of Array.isArray(o.mine) ? o.mine.slice(0, MINE_MAX) : []) {
+    const { spec } = cleanSpec(raw);
+    if (spec && /^my-[a-z0-9-]{1,36}$/.test(spec.id) && !out.mine.some((m) => m.id === spec.id)) out.mine.push(spec);
+  }
   return out;
 }
-let state = { ...DEF, items: {} };
+const MINE_MAX = 60;
+let state = { ...DEF, items: {}, mine: [] };
 try { const raw = localStorage.getItem(KEY); if (raw) state = sanitize(JSON.parse(raw)); } catch { /* 저장소를 쓸 수 없으면 기본값으로 동작 */ }
-const subs = new Set();
 export const store = {
   get: (k) => state[k],
-  set(k, v) { state[k] = v; this.save(); subs.forEach((f) => f(k, v)); },
+  set(k, v) { state[k] = v; this.save(); },
   item(id) { return state.items[id] || {}; },
   setItem(id, patch) { state.items[id] = { ...(state.items[id] || {}), ...patch }; this.save(); },
   dropItem(id) { delete state.items[id]; this.save(); },
   all: () => state,
-  replace(next) { state = sanitize(next); this.save(); },
+  replace(next) { state = sanitize(next); syncMine(); this.save(); },
+  mine: () => state.mine,
+  /** 검사를 통과한 spec 을 내 가구에 넣고, 정해진 id 를 돌려준다. 꽉 찼으면 오래된 것을 지우지 않고 알린다. */
+  addMine(spec) {
+    if (state.mine.length >= MINE_MAX) throw new Error(`내 가구는 ${MINE_MAX}개까지 담을 수 있습니다. 쓰지 않는 가구를 지우고 다시 저장해 주세요.`);
+    const base = `my-${spec.id.replace(/^my-/, '')}`.slice(0, 34);
+    let id = base;
+    for (let i = 2; state.mine.some((m) => m.id === id); i++) id = `${base}-${i}`;
+    state.mine = [{ ...spec, id }, ...state.mine];
+    syncMine(); this.save();
+    return id;
+  },
+  dropMine(id) { state.mine = state.mine.filter((m) => m.id !== id); delete state.items[id]; syncMine(); this.save(); },
   save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 무시 */ } },
-  on(f) { subs.add(f); return () => subs.delete(f); },
 };
+const syncMine = () => setMine(state.mine.map(specItem));
+syncMine();
 
 // ---------------------------------------------------------------- 파일 저장
 // 독립 실행 시에는 일반 다운로드, Claude 아티팩트 안에서는 downloads 기능을 쓴다(허용 확장자가 아니면 zip으로 감싼다).

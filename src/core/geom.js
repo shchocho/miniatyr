@@ -157,6 +157,13 @@ export function meshLathe(profile, seg = 24, closed = false) {
     if (A.length > 1) f.push([...A]);
     if (Z.length > 1) f.push([...Z].reverse());
   }
+  // 단면을 아래→위로 적든 위→아래로 적든 면이 바깥을 보게 한다(부피가 음수면 안팎이 뒤집힌 것)
+  let vol = 0;
+  for (const q of f) for (let i = 1; i < q.length - 1; i++) {
+    const a = v[q[0]], b = v[q[i]], c = v[q[i + 1]];
+    vol += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  if (vol < 0) for (const q of f) q.reverse();
   return { v, f };
 }
 
@@ -445,18 +452,6 @@ export function orientedMesh(p, detail = 0) {
   const out = { v: m.v.map(tf), f: det < 0 ? m.f.map((x) => [...x].reverse()) : m.f };
   if (m.vn) out.vn = m.vn.map(tf);
   return out;
-}
-
-export function worldPoints(p, mesh, offset) {
-  const o = offset ? V.add(p.pos, offset) : p.pos;
-  return mesh.v.map((q) => [q[0] + o[0], q[1] + o[1], q[2] + o[2]]);
-}
-
-/** 삼각형 목록(Float 좌표)으로 변환 — STL/OBJ 내보내기용. */
-export function toTriangles(mesh) {
-  const tris = [];
-  for (const face of mesh.f) for (const t of triangulate(mesh.v, face)) tris.push(t);
-  return tris;
 }
 
 // ---------------------------------------------------------------- profile helpers (빌더에서 사용)

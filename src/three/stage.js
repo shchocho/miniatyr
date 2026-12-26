@@ -5,60 +5,35 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MaterialLib, patchShaderChunks, iblDiffuse, withIbl } from './materials.js';
 import { partGeometry, edgeGeometry, draftGeometry } from './meshes.js';
-import { cuttingMatTexture, rulerTexture, MAT_MM } from './textures.js';
+import { cuttingMatTexture, rulerTexture, seasonView, MAT_MM } from './textures.js';
 import { materialKey } from '../data/materials.js';
 import { mergedGroup, decorGroup } from './merge.js';
 import { RealAssets } from './real.js';
 import { itemRoom } from '../data/rooms.js';
 import { styleModel } from '../core/styling.js';
+import { SEASONS } from '../data/seasons.js';
+import { lerp } from '../core/math.js';
+import { MAT, TAPE_YELLOW } from '../data/palette.js';
+import { fmt } from '../core/scale.js';
+import { FS_VERT, PRESENT_FRAG, OUTLINE_VERT, OUTLINE_FRAG, VIEW_VERT, VIEW_FRAG } from './shaders.js';
 
 const D2R = Math.PI / 180;
-const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const PRESENT_FRAG = `
-uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tL;
-uniform float uMix; uniform float uSplit; uniform float uExposure; uniform float uVignette; uniform float uOpaque;
-varying vec2 vUv;
-vec3 neutral(vec3 color){
-  const float sc = 0.76; const float ds = 0.15;
-  float x = min(color.r, min(color.g, color.b));
-  float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
-  color -= off;
-  float peak = max(color.r, max(color.g, color.b));
-  if (peak < sc) return color;
-  float d = 1.0 - sc;
-  float np = 1.0 - d * d / (peak + d - sc);
-  color *= np / peak;
-  float g = 1.0 - 1.0 / (ds * (peak - np) + 1.0);
-  return mix(color, vec3(np), g);
-}
-vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), c)); }
-float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main(){
-  vec4 a = texture2D(tA, vUv); vec4 b = texture2D(tB, vUv);
-  vec4 c = mix(a, b, uMix);
-  float al = mix(c.a, 1.0, uOpaque);
-  vec3 col = c.a > 0.0001 ? c.rgb / max(c.a, 0.0001) : vec3(0.0);
-  col = neutral(col * uExposure);
-  col = pow(col, vec3(1.04));
-  vec2 q = vUv - 0.5;
-  col *= 1.0 - uVignette * dot(q, q) * 1.5;
-  col = srgb(col) + (hash(gl_FragCoord.xy) - 0.5) / 255.0;
-  vec4 photo = vec4(col * al, al);
-  if (uSplit > 0.0 && vUv.x < uSplit) {
-    vec4 l = texture2D(tL, vUv);
-    photo = vec4(srgb(l.rgb), 1.0);
-  }
-  gl_FragColor = photo;
-}`;
-const OUTLINE_VERT = 'uniform float uT; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * uT, 1.0); }';
-const OUTLINE_FRAG = 'uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }';
+/** 유리·투명판·빛이 비치는 갓은 그림자를 드리우지 않는다. */
+const castsShadow = (p, mat) => !(mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6)) && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+const DIM_NAMES = ['폭', '깊이', '높이'];
 
 const VIEWS = { iso: [35, 66], front: [0, 86], side: [90, 86], back: [180, 80], top: [0, 3], hero: [-32, 72] };
 const LINE_THEMES = {
   blueprint: { bg: '#143d68', fill: '#1a4a7c', line: '#eaf3fb' },
   paper: { bg: '#f4f5f2', fill: '#fbfbf9', line: '#18221e' },
   night: { bg: '#0f1a16', fill: '#14231d', line: '#bfe3d3' },
+  // 홈의 스크롤 연출: 페이지 바탕과 같은 종이 위에 잉크 선(문구 패널이 바탕에 녹는다).
+  // styles/app.css 의 --bg · --surface · --ink 와 같은 값(tests/tokens.test.mjs 가 확인한다)
+  canvas: { bg: '#f6f2ec', fill: '#fbf8f4', line: '#1f1611' },
+  canvasDark: { bg: '#110d0a', fill: '#1a1511', line: '#f0e9e2' },
 };
+// 치수선은 강조 글자색(--mat-text)과 같다
+const DIM_COLOR = { light: '#7c2d12', dark: '#e9a37f' };
 
 // 스튜디오 조명 배치. 환경맵(반사)과 누적 렌더의 면광원 표본이 같은 표를 쓴다.
 const ENV_INTENSITY = 1.1;
@@ -69,6 +44,10 @@ const SOFTBOXES = [
   { name: 'rim', size: [3.5, 12], pos: [7, 8, -13], color: '#ffffff', k: 7 },
 ];
 const ROOM_L = 0.057;
+const KEY = { color: 0xfff6ec, k: 3.0, spread: 0.062 };
+// 룸: 키 라이트는 왼쪽 벽 창으로만 드는 빛이 된다. 색·세기·퍼짐은 계절 테마(SEASONS)가 정한다. amb·ibl: 그늘을 밝히는 보조광 몫
+const SUN = { amb: 0.7, ibl: 0.12 };
+const ROOM_DOF = 0.007; // 룸 첫 장의 조리개 반지름(카메라 거리 대비): 가구에 초점, 앞바닥과 뒷벽은 살짝 흐리게
 
 /** 소프트박스 스튜디오를 PMREM 환경맵으로 굽는다(렌더러마다 하나씩 필요). */
 export function studioEnv(renderer) {
@@ -108,7 +87,10 @@ export class Stage {
     this.onFrame = opts.onFrame || null;
     this.interactive = opts.interactive !== false;
     this.sceneKind = opts.scene === 'room' ? 'room' : 'studio'; // 배경: 스튜디오(호리존) | 룸(벽·바닥·소품)
-    this.roomWalls = []; this.styling = null; this.roomPlanes = null;
+    this.daylight = !!opts.daylight; // 룸을 얕은 심도로 찍는다(홈 첫 장)
+    this.season = SEASONS[opts.season] ? opts.season : 'spring';
+    this.roomSink = null;            // 0~1: 벽·소품이 바닥 아래로 내려간 정도. null 이면 분해하는 동안 방을 감춘다(워크벤치)
+    this.roomWalls = []; this.styling = null; this.roomPlanes = null; this.roomBase = null; this.roomH = 0; this.sun = null;
 
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve }));
     this.dpr = Math.min(opts.pixelRatio ?? window.devicePixelRatio ?? 1, opts.maxDpr ?? 2);
@@ -140,7 +122,7 @@ export class Stage {
     this.meshes = new Map();
     this.R = 1000;
     this.center = new THREE.Vector3();
-    this.theme = { bg: '#e9ecea', dark: false };
+    this.theme = { dark: false };
     this.lineTheme = 'blueprint';
     this.style = 'photo';
     this.split = 0;
@@ -176,7 +158,7 @@ export class Stage {
     // 누적 렌더용 로브: 방향, 퍼짐각, 수직 입사 조도(E = 휘도 × 입체각)
     const lobes = SOFTBOXES.map((b) => {
       const p = new THREE.Vector3(b.pos[0], b.pos[1] - 1.5, b.pos[2]), d2 = p.lengthSq();
-      return { dir: p.clone().normalize(), spread: Math.atan(Math.max(b.size[0], b.size[1]) / 2 / Math.sqrt(d2)), E: ((b.k * b.size[0] * b.size[1]) / d2) * ENV_INTENSITY, color: new THREE.Color(b.color) };
+      return { name: b.name, dir: p.clone().normalize(), spread: Math.atan(Math.max(b.size[0], b.size[1]) / 2 / Math.sqrt(d2)), E: ((b.k * b.size[0] * b.size[1]) / d2) * ENV_INTENSITY, color: new THREE.Color(b.color) };
     });
     lobes.push({ dir: null, spread: 0, E: 2 * Math.PI * ROOM_L * ENV_INTENSITY, color: new THREE.Color('#f4f7ff') });
     const total = lobes.reduce((a, l) => a + l.E, 0);
@@ -189,8 +171,8 @@ export class Stage {
   }
 
   _buildLights() {
-    this.keyDir = new THREE.Vector3(-0.52, 0.62, 0.52).normalize();
-    const k = (this.key = new THREE.DirectionalLight(0xfff6ec, 3.0));
+    this.keyDir = new THREE.Vector3(...KEY_DIR).normalize();
+    const k = (this.key = new THREE.DirectionalLight(KEY.color, KEY.k));
     k.castShadow = true; k.shadow.mapSize.set(2048, 2048); k.shadow.bias = -0.0005; k.shadow.radius = 3.2;
     const d = (this.dome = new THREE.DirectionalLight(0xfafbff, 0));
     d.castShadow = true; d.shadow.mapSize.set(1024, 1024); d.shadow.bias = -0.0008; d.shadow.radius = 2;
@@ -226,6 +208,7 @@ export class Stage {
     pts.push(new THREE.Vector2(10, 40));
     const geo = new THREE.LatheGeometry(pts, 96);
     this.coveMat = withIbl(new THREE.MeshStandardMaterial({ color: 0xd6d9d6, roughness: 0.96, metalness: 0, side: THREE.DoubleSide }));
+    this.coveR = 1;   // 모델에 맞춘 호리존 크기(_layoutSet). 실제 크기는 _placeCamera 가 카메라 거리까지 보고 정한다
     const g = (this.ground = new THREE.Mesh(geo, this.coveMat));
     g.receiveShadow = true;
     this.scene.add(g);
@@ -254,8 +237,8 @@ export class Stage {
     this.glassEdge = new THREE.LineBasicMaterial({ color: '#8fb8a8', transparent: true, opacity: 0.75 });
     this.fillMat = new THREE.MeshBasicMaterial({ color: '#1a4a7c', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.lineMat = new THREE.LineBasicMaterial({ color: '#eaf3fb' });
-    this.hiMat = new THREE.MeshBasicMaterial({ color: '#f4c430', transparent: true, opacity: 0.34, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    this.stepMat = new THREE.MeshBasicMaterial({ color: '#f4c430', transparent: true, opacity: 0.2, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.hiMat = new THREE.MeshBasicMaterial({ color: TAPE_YELLOW, transparent: true, opacity: 0.34, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.stepMat = new THREE.MeshBasicMaterial({ color: TAPE_YELLOW, transparent: true, opacity: 0.2, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
 
   _targets(w, h) {
@@ -264,11 +247,12 @@ export class Stage {
     this.rtA = new THREE.WebGLRenderTarget(w, h, { type, samples: ms, depthBuffer: true });
     this.rtS = new THREE.WebGLRenderTarget(w, h, { type, samples: 0, depthBuffer: true });
     this.rtB = new THREE.WebGLRenderTarget(w, h, { type: this.floatBlend ? THREE.FloatType : type, depthBuffer: false });
-    this.rtL = new THREE.WebGLRenderTarget(w, h, { samples: ms, depthBuffer: true });
+    // 선 보기도 반정밀도: 8비트 선형 버퍼는 어두운 바탕(#110d0a 등)을 (13,13,13)으로 뭉개 페이지 바탕과 어긋난다
+    this.rtL = new THREE.WebGLRenderTarget(w, h, { type, samples: ms, depthBuffer: true });
   }
 
   _buildDims() {
-    this.dimLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#f4c430', depthTest: false, transparent: true }));
+    this.dimLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: DIM_COLOR.light, depthTest: false, transparent: true }));
     this.dimLines.renderOrder = 999; this.dimLines.visible = false; this.dimLines.frustumCulled = false;
     this.scene.add(this.dimLines);
     this.labelBox = document.createElement('div');
@@ -280,7 +264,8 @@ export class Stage {
   // ------------------------------------------------------------ public state
   setTheme(theme) {
     this.theme = { ...this.theme, ...theme };
-    if (this.coveMat) this.coveMat.color.set(this.theme.cove || (this.theme.dark ? '#2a2f2d' : '#d6d9d6'));
+    if (this.dimLines) this.dimLines.material.color.set(this.theme.dark ? DIM_COLOR.dark : DIM_COLOR.light);   // 치수선: 강조색
+    if (this.coveMat) this.coveMat.color.set(this.theme.dark ? '#2b2b28' : '#dad8d0');
     this.invalidate();
   }
 
@@ -300,8 +285,7 @@ export class Stage {
       const mat = this.lib.get(materialKey(p.role, finish));
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
-      const glass = mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6);
-      mesh.castShadow = !glass && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+      mesh.castShadow = castsShadow(p, mat);
       mesh.receiveShadow = true;
       mesh.userData.part = p;
       if (mat.transparent) mesh.renderOrder = 2;
@@ -337,8 +321,7 @@ export class Stage {
     for (const [, mesh] of this.meshes) {
       const p = mesh.userData.part, mat = this.lib.get(materialKey(p.role, finish));
       mesh.material = mat;
-      const glass = mat.transmission > 0 || (mat.transparent && mat.opacity < 0.6);
-      mesh.castShadow = !glass && p.role !== 'opal' && p.role !== 'paper' && p.role !== 'shade';
+      mesh.castShadow = castsShadow(p, mat);
     }
     if (this.roomOn) this._layoutSet(); // 벽 색과 쿠션 색은 마감을 따라간다
     this.shadowDirty = true;
@@ -348,8 +331,33 @@ export class Stage {
   /** 룸 배경이 실제로 켜져 있는가(컷아웃·미니어처 보기에서는 쓰지 않는다). */
   get roomOn() { return !this.cutout && !this.mini && this.sceneKind === 'room' && !!this.model; }
 
-  /** 룸을 지금 그리는가: 분해·조립 중에는 부품이 벽을 뚫지 않게 스튜디오 배경으로 돌아간다. */
-  get roomShown() { return this.roomOn && this.explode < 0.02 && this.explodeGoal < 0.02 && this.step == null; }
+  /**
+   * 룸을 지금 그리는가: 분해·조립 중에는 부품이 벽을 뚫지 않게 스튜디오 배경으로 돌아간다.
+   * roomSink 를 쓰면(홈) 방은 남고, 벽과 소품이 바닥 아래로 내려간다.
+   */
+  get roomShown() { return this.roomOn && this.step == null && (this.roomSink != null || (this.explode < 0.02 && this.explodeGoal < 0.02)); }
+
+  /** 0 = 방이 서 있음, 1 = 벽·소품이 모두 바닥 아래. null = 예전처럼 분해하면 방을 감춘다. */
+  setRoomSink(v) {
+    const n = v == null ? null : Math.max(0, Math.min(1, v));
+    if (n === this.roomSink) return;
+    this.roomSink = n; this.shadowDirty = true; this.invalidate();
+  }
+
+  /** 계절 테마: 창밖 풍경, 창으로 드는 빛, 직물 소품의 색을 함께 바꾼다(룸 배경에서 보인다). */
+  setSeason(id) {
+    if (!SEASONS[id] || id === this.season) return;
+    this.season = id;
+    if (this.model) this._layoutSet();
+    this.shadowDirty = true; this.invalidate();
+  }
+
+  /** 지금 방의 빛. 벽이 내려갈수록(roomSink) 봄의 낮빛으로 돌아가 스튜디오 장면으로 이어진다. */
+  _mood() {
+    const a = SEASONS[this.season], b = SEASONS.spring, t = this.roomSink || 0;
+    const col = (k) => new THREE.Color(a[k][0]).multiplyScalar(a[k][1]).lerp(new THREE.Color(b[k][0]).multiplyScalar(b[k][1]), t);
+    return { sun: col('sun'), spread: lerp(a.sun[2], b.sun[2], t), sky: col('sky'), skyK: lerp(a.sky[1], b.sky[1], t), fill: col('fill'), exposure: lerp(a.exposure, b.exposure, t) };
+  }
 
   /** 배경을 바꾼다: 'studio' = 무한 호리존, 'room' = 벽·바닥·소품이 있는 방 한 귀퉁이. */
   setScene(kind) {
@@ -363,7 +371,7 @@ export class Stage {
 
   setMini(on, N = this.N) {
     this.mini = !!on; this.N = N;
-    if (this.autoDof !== false) this.dof = this.mini ? 0.007 : 0;
+    this.dof = this.mini ? 0.007 : 0;
     this._layoutSet();
     this._dimsText();
     this.shadowDirty = true;
@@ -479,7 +487,7 @@ export class Stage {
       o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (!c.userData.libMat) for (const m of [].concat(c.material || [])) m.dispose(); });
       this.props.remove(o);
     }
-    this.roomWalls = []; this.styling = null; this.roomPlanes = null;
+    this.roomWalls = []; this.styling = null; this.roomPlanes = null; this.roomBase = null; this.sun = null; this.sunCeil = null;
     const R = this.R;
     if (this.cutout) {
       this.ground.scale.set(R * 14, R * 14, 1);
@@ -492,7 +500,7 @@ export class Stage {
     if (this.roomOn) {
       this._buildRoom();
       // 분해·조립 때 돌아갈 스튜디오 호리존도 이 모델 크기에 맞춰 둔다
-      this.ground.scale.setScalar(R); this.ground.position.set(this.center.x, 0, this.center.z);
+      this.coveR = R; this.ground.position.set(this.center.x, 0, this.center.z);
       return;
     }
     let floorY = 0;
@@ -503,7 +511,7 @@ export class Stage {
       const mw = MAT_MM[0] * k * N, md = MAT_MM[1] * k * N, mt = 3 * N;
       const tex = cuttingMatTexture();
       const top = withIbl(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }));
-      const edge = withIbl(new THREE.MeshStandardMaterial({ color: '#27594a', roughness: 0.9 }));
+      const edge = withIbl(new THREE.MeshStandardMaterial({ color: MAT.edge, roughness: 0.9 }));
       const mat = new THREE.Mesh(new THREE.BoxGeometry(mw, mt, md), [edge, edge, top, edge, edge, edge]);
       mat.position.set(this.center.x, -mt / 2, this.center.z + md * 0.06);
       mat.receiveShadow = true; mat.castShadow = true;
@@ -523,13 +531,13 @@ export class Stage {
       rim.rotation.x = Math.PI / 2; rim.position.copy(coin.position); rim.position.y = 2 * N;
       this.props.add(rim);
     }
-    this.ground.scale.setScalar(R * (this.mini ? 1.5 : 1));
+    this.coveR = R * (this.mini ? 1.5 : 1);
     this.ground.position.set(this.center.x, floorY, this.center.z);
   }
 
   /** 룸 배경: 바닥·벽(그림자를 받기만 함)·방 소품·가구 스타일링 소품. */
   _buildRoom() {
-    const item = this.model.item, spec = itemRoom(item, this.model, { finish: this.finish });
+    const item = this.model.item, S = SEASONS[this.season], spec = itemRoom(item, this.model, { finish: this.finish, palette: S });
     const add = (parts, cast) => { const g = decorGroup(parts, this.lib, this.assets, { detail: 1, cast, onReady: this._redraw }); this.props.add(g); return g; };
     add([spec.floor], false);
     for (const w of spec.walls) {
@@ -537,11 +545,49 @@ export class Stage {
       this.props.add(g);
       g.add(mergedGroup([w.part], this.lib, { detail: 1, cast: false }), decorGroup(w.decor, this.lib, this.assets, { detail: 1, onReady: this._redraw }));
       this.roomWalls.push({ name: w.name, group: g });
+      if (w.name === 'left' && spec.window) this._buildSun(spec, g);
     }
-    add(spec.base, true);
-    const sp = styleModel(item, this.model, { finish: this.finish });
+    this.roomBase = add(spec.base, true);
+    const sp = styleModel(item, this.model, { finish: this.finish, throws: S.accents });
     if (sp.length) this.styling = add(sp, true);
-    this.roomPlanes = spec.planes;
+    this.roomPlanes = spec.planes; this.roomH = spec.H;
+  }
+
+  /**
+   * 창으로만 드는 빛과 창밖 풍경: 창 자리만 뚫린 벽과 천장 모양의 보이지 않는 가림막을 왼쪽 벽 그룹에 넣는다(벽과 함께 가라앉는다).
+   * 화면에는 그리지 않고 키 라이트의 그림자 지도에만 그린다. 창틀과 창살은 벽 소품이 스스로 그림자를 드리운다.
+   */
+  _buildSun(spec, group) {
+    const s = spec.window, top = spec.H - spec.lift, B = 40000, t = 10, x = s.x - 45;
+    const y0 = s.y - s.h / 2, y1 = s.y + s.h / 2, z0 = s.z - s.w / 2, z1 = s.z + s.w / 2;
+    const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+    // 보조광(돔)의 그림자 지도에서는 점 하나로 접어 아무것도 가리지 않게 한다
+    // 키 소프트박스 쪽에서 오는 보조광 표본(domeSun)도 창을 거치게 한다. 그 밖의 보조광은 방 전체를 낮게 밝힌다.
+    const keyOnly = (r, o, cam, sc) => { if (sc !== this.key.shadow.camera && !(this.domeSun && sc === this.dome.shadow.camera)) o.modelViewMatrix.makeScale(0, 0, 0); };
+    for (const [a, b] of [
+      [[x - t, -B, -B], [x, y0, B]],         // 창 아래 벽
+      [[x - t, y1, -B], [x, top, B]],        // 창 위 벽
+      [[x - t, y0, -B], [x, y1, z0]],        // 창 안쪽(뒷벽 쪽) 벽
+      [[x - t, y0, z1], [x, y1, B]],         // 창 바깥쪽(앞) 벽
+      [[x - t, top, -B], [B, top + t, B]],   // 천장(벽이 내려가기 시작하면 걷는다: 벽 위로 햇빛이 넘어 들어온다)
+    ]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(b[0] - a[0], b[1] - a[1], b[2] - a[2]), mat);
+      m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      m.castShadow = true; m.frustumCulled = false; m.onBeforeShadow = keyOnly;
+      group.add(m);
+      if (a[1] === top) this.sunCeil = m;
+    }
+    // 창밖 풍경: 단색 하늘 패널 바로 앞(창살보다는 뒤)에 놓는다
+    const view = new THREE.Mesh(new THREE.PlaneGeometry(s.w - 70, s.h - 70), new THREE.ShaderMaterial({ uniforms: { tV: { value: seasonView(this.season) }, uK: { value: SEASONS[this.season].glow } }, vertexShader: VIEW_VERT, fragmentShader: VIEW_FRAG }));
+    view.rotation.y = Math.PI / 2; view.position.set(s.x + 12, s.y, s.z);
+    group.add(view);
+    // 해는 창 한가운데를 지나 가구 바로 앞 바닥에 창 모양(창살 십자)을 떨군다. 무늬의 먼 끝이 가구 아래쪽으로 올라탄다.
+    // 너무 낮으면 빛 무늬가 길게 늘어지므로 고도를 24° 이상으로 둔다.
+    const aim = new THREE.Vector3(this.center.x + (this.bbMax.x - this.bbMin.x) * 0.1, -spec.lift, this.bbMax.z + 400);
+    const dir = new THREE.Vector3(s.x, s.y, s.z).sub(aim).normalize(), lo = Math.sin(24 * D2R);
+    if (dir.y < lo) { const k = Math.sqrt((1 - lo * lo) / (dir.x * dir.x + dir.z * dir.z)); dir.x *= k; dir.z *= k; dir.y = lo; }
+    // reach: 그림자 카메라가 바닥에서 천장 가림막까지 담아야 하는 거리
+    this.sun = { dir, reach: (spec.H + 400) / dir.y + this.R * 2 };
   }
 
   _applyVisibility() {
@@ -598,47 +644,66 @@ export class Stage {
     this.dimLines.geometry = new THREE.BufferGeometry();
     this.dimLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     this.dimAnchors = [new THREE.Vector3((x0 + x1) / 2, y0, z1 + o), new THREE.Vector3(x1 + o, y0, (z0 + z1) / 2), new THREE.Vector3(x0 - o, (y0 + y1) / 2, z1)];
+    // 각 치수선의 양 끝: 선이 화면에서 점처럼 접히는 시점(정면에서 본 깊이, 위에서 본 높이)에는 숫자를 감춘다
+    this.dimEnds = [[new THREE.Vector3(x0, y0, z1 + o), new THREE.Vector3(x1, y0, z1 + o)], [new THREE.Vector3(x1 + o, y0, z0), new THREE.Vector3(x1 + o, y0, z1)], [new THREE.Vector3(x0 - o, y0, z1), new THREE.Vector3(x0 - o, y1, z1)]];
     this.labelBox.innerHTML = '';
-    this.dimLabels = ['폭', '깊이', '높이'].map(() => { const el = document.createElement('span'); el.className = 'stage-dim'; this.labelBox.appendChild(el); return el; });
+    this.dimLabels = DIM_NAMES.map(() => { const el = document.createElement('span'); el.className = 'stage-dim'; this.labelBox.appendChild(el); return el; });
     this.labelBox.hidden = !this.dimsOn;
     this._dimsText();
   }
 
   _dimsText() {
     if (!this.model || !this.dimLabels.length) return;
-    const s = this.model.bbox.size, vals = [s[0], s[2], s[1]], names = ['폭', '깊이', '높이'];
-    const f = (v) => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+    const s = this.model.bbox.size, vals = [s[0], s[2], s[1]];
     this.dimLabels.forEach((el, i) => {
-      el.textContent = this.mini ? `${names[i]} ${f(vals[i] / this.N)} mm` : `${names[i]} ${f(vals[i] / 10)} cm`;
+      el.textContent = this.mini ? `${DIM_NAMES[i]} ${fmt(vals[i] / this.N, 1)} mm` : `${DIM_NAMES[i]} ${fmt(vals[i] / 10, 1)} cm`;
     });
   }
 
-  /** 분해했을 때 부품에 붙는 라벨. items = [{ id, text }] */
+  /** 분해했을 때 부품에 붙는 라벨. items = [{ id, text, name? }]. name 이 있으면 지시선이 달린 이름표(기호 + 이름)로 그린다. */
   setCallouts(items) {
     if (!this.callBox) { this.callBox = document.createElement('div'); this.callBox.className = 'stage-labels'; this.host.appendChild(this.callBox); }
     this.callBox.innerHTML = '';
-    this.calls = (items || []).map((it) => { const el = document.createElement('span'); el.className = 'stage-call'; el.textContent = it.text; this.callBox.appendChild(el); return { id: it.id, el }; });
+    this.calls = (items || []).map((it) => {
+      const el = document.createElement('span'), lead = !!it.name;
+      el.className = lead ? 'stage-call stage-call--lead' : 'stage-call';
+      if (lead) { const no = document.createElement('i'); no.textContent = it.text; const nm = document.createElement('span'); nm.textContent = it.name; el.append(no, nm); } else el.textContent = it.text;
+      this.callBox.appendChild(el);
+      return { id: it.id, el, lead };
+    });
     this.invalidate();
   }
 
   _placeLabels() {
     if (this.calls && this.calls.length) {
-      const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3(), on = this.explode > 0.4 && this.style !== 'line';
+      const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3(), on = this.explode > 0.4 && this.style !== 'line', put = [];
       for (const c of this.calls) {
         const mesh = this.meshes.get(c.id);
         if (!on || !mesh || !mesh.visible) { c.el.style.opacity = '0'; continue; }
         const p = mesh.userData.part;
         v.set(mesh.position.x - p.pos[0] + p.center[0], mesh.position.y - p.pos[1] + p.center[1], mesh.position.z - p.pos[2] + p.center[2]).project(this.camera);
-        c.el.style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+        put.push({ c, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, w: c.lead ? (c.w ||= c.el.offsetWidth) : 0 });
         c.el.style.opacity = String(Math.min(1, (this.explode - 0.4) * 3.5));
       }
+      put.sort((a, b) => a.y - b.y).forEach((a, i) => {
+        // 이름표가 위의 것과 겹치면 바로 아래로 민다
+        if (a.w) for (const b of put.slice(0, i)) if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + 28) a.y = b.y + 28;
+        a.c.el.style.transform = `translate(${a.c.lead ? '0' : '-50%'},-50%) translate(${a.x}px, ${a.y}px)`;
+      });
     }
     if (!this.dimsOn || !this.dimAnchors) return;
     const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3();
+    // 화면에서 1mm 가 몇 px 로 보이는지: 다른 치수보다 크게 접혀 보이는 선의 숫자는 감춘다
+    const shown = this.dimEnds.map(([p0, p1]) => {
+      v.copy(p0).project(this.camera); const ax = (v.x * w) / 2, ay = (v.y * h) / 2;
+      v.copy(p1).project(this.camera);
+      return Math.hypot((v.x * w) / 2 - ax, (v.y * h) / 2 - ay) / Math.max(1, p0.distanceTo(p1));
+    });
+    const best = Math.max(...shown);
     this.dimLabels.forEach((el, i) => {
       v.copy(this.dimAnchors[i]).project(this.camera);
       el.style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
-      el.style.opacity = v.z < 1 ? '1' : '0';
+      el.style.opacity = v.z < 1 && shown[i] > best * 0.3 ? '1' : '0';
     });
   }
 
@@ -745,14 +810,17 @@ export class Stage {
     let moving = false;
     for (const key of ['theta', 'phi', 'dist']) { const d = g[key] - c[key]; if (Math.abs(d) > (key === 'dist' ? this.R * 0.0006 : 0.0004)) { c[key] += d * k; moving = true; } else c[key] = g[key]; }
     if (c.target.distanceToSquared(g.target) > this.R * this.R * 1e-7) { c.target.lerp(g.target, k); moving = true; } else c.target.copy(g.target);
-    this._placeCamera(0, 0);
+    this._placeCamera();
     return moving || this.autoRotate;
   }
 
   _placeCamera() {
     const c = this.cam, sp = Math.sin(c.phi);
     this.camera.position.set(c.target.x + c.dist * sp * Math.sin(c.theta), c.target.y + c.dist * Math.cos(c.phi), c.target.z + c.dist * sp * Math.cos(c.theta));
-    this.camera.near = Math.max(5, c.dist - this.R * 6); this.camera.far = c.dist + this.R * 60;
+    // 세로로 긴 화면에서는 카메라가 멀리 물러난다. near 가 커지면 발 앞 바닥이 잘려 띠로 보이고,
+    // 호리존(벽까지 10배) 밖으로 나가면 앞벽이 가구를 가린다. 그래서 near 는 거리의 0.4배까지, 호리존은 카메라를 담을 만큼
+    if (!this.cutout) this.ground.scale.setScalar(Math.max(this.coveR, (c.dist * sp) / 8.5));
+    this.camera.near = Math.max(5, Math.min(c.dist - this.R * 6, c.dist * 0.4)); this.camera.far = c.dist + this.R * 60;
     this.camera.lookAt(c.target);
     this.head.position.copy(this.camera.position); this.head.target.position.copy(c.target);
     this.camera.updateProjectionMatrix();
@@ -761,24 +829,31 @@ export class Stage {
 
   _lights(jitter, i) {
     const R = this.R * (1 + this.explode * 0.8), c = this.center, D = R * 6;
-    const fitShadow = (L, dir, pad) => {
-      L.position.copy(c).addScaledVector(dir, D);
+    // back: 중심에서 빛 쪽으로 그림자 지도에 담을 거리. Rs: 그림자 지도가 덮는 반경.
+    const fitShadow = (L, dir, pad, back = R * 3, Rs = R) => {
+      const Dl = Math.max(D, back + R);
+      L.position.copy(c).addScaledVector(dir, Dl);
       L.target.position.copy(c);
       const s = L.shadow.camera;
-      s.left = -R * pad; s.right = R * pad; s.top = R * pad; s.bottom = -R * pad; s.near = D - R * 3; s.far = D + R * 5;
+      s.left = -Rs * pad; s.right = Rs * pad; s.top = Rs * pad; s.bottom = -Rs * pad; s.near = Math.max(1, Dl - back); s.far = Dl + Rs * 5;
       s.updateProjectionMatrix();
       L.shadow.normalBias = R * 0.0035;
       L.shadow.needsUpdate = true;
     };
-    const kd = this.keyDir.clone();
+    const sun = this.sun && this.roomShown ? this.sun : null, M = sun && this._mood();
+    if (sun) { this.key.color.copy(M.sun); this.key.intensity = 1; } else { this.key.color.set(KEY.color); this.key.intensity = KEY.k; }
+    this.head.color.set(0xffffff); if (sun) this.head.color.copy(M.fill);
+    this.presentMat.uniforms.uExposure.value = sun ? M.exposure : 1;
+    this.scene.environmentIntensity = ENV_INTENSITY * (sun ? Math.max(0.3, M.skyK) : 1);
+    const kd = (sun ? sun.dir : this.keyDir).clone();
     if (jitter) {
-      // 키 라이트를 면광원처럼: 지름 약 7° 원판 위에서 표본
-      const a = halton(i, 2) * Math.PI * 2, r = Math.sqrt(halton(i, 3)) * 0.062;
+      // 키 라이트를 면광원처럼: 원판(보통 지름 약 7°, 햇빛은 약 1.6°) 위에서 표본
+      const a = halton(i, 2) * Math.PI * 2, r = Math.sqrt(halton(i, 3)) * (sun ? M.spread : KEY.spread);
       const t = new THREE.Vector3(0, 1, 0).cross(kd).normalize(), b = kd.clone().cross(t);
       kd.addScaledVector(t, Math.cos(a) * r).addScaledVector(b, Math.sin(a) * r).normalize();
       // 보조광: 소프트박스(와 방 전체)를 조도 비율대로 골라 그 면 위의 한 점을 표본한다.
       // 환경맵 확산광의 대부분을 그림자가 있는 빛으로 바꿔 주변광 차폐와 다중 반그림자를 얻는다.
-      const keep = this.iblAccum ?? 0.3, envE = this.lobeTotal * (1 - keep), total = envE + this.headE;
+      const keep = sun ? SUN.ibl : this.iblAccum ?? 0.3, envE = this.lobeTotal * (1 - keep), total = envE + this.headE;
       let pick = halton(i, 5) * total, lobe;
       const dd = new THREE.Vector3();
       if (pick < this.headE) {
@@ -794,58 +869,70 @@ export class Stage {
         lobe = this.lobes.find((l) => pick <= l.cum) || this.lobes[this.lobes.length - 1];
       }
       if (lobe.dir === undefined) { /* 정면 보조광: 방향 계산 끝 */ } else if (lobe.dir) {
-        const a2 = halton(i, 7) * Math.PI * 2, r2 = Math.sqrt(halton(i, 11)) * Math.tan(lobe.spread);
-        const t2 = new THREE.Vector3(0.3, 1, 0.2).cross(lobe.dir).normalize(), b2 = lobe.dir.clone().cross(t2);
-        dd.copy(lobe.dir).addScaledVector(t2, Math.cos(a2) * r2).addScaledVector(b2, Math.sin(a2) * r2).normalize();
+        // 햇빛 드는 방: 키 소프트박스 몫은 해와 같은 쪽(창으로 드는 하늘빛)에서 조금 넓게 퍼진다
+        const viaWin = sun && lobe.name === 'key', ld = viaWin ? sun.dir : lobe.dir, sp = viaWin ? lobe.spread * 0.5 : lobe.spread;
+        const a2 = halton(i, 7) * Math.PI * 2, r2 = Math.sqrt(halton(i, 11)) * Math.tan(sp);
+        const t2 = new THREE.Vector3(0.3, 1, 0.2).cross(ld).normalize(), b2 = ld.clone().cross(t2);
+        dd.copy(ld).addScaledVector(t2, Math.cos(a2) * r2).addScaledVector(b2, Math.sin(a2) * r2).normalize();
         if (dd.y < 0.06) dd.y = 0.06;
       } else {
         const u = 0.08 + 0.92 * halton(i, 7), ph = halton(i, 11) * Math.PI * 2, sr = Math.sqrt(1 - u * u);
         dd.set(Math.cos(ph) * sr, u, Math.sin(ph) * sr);
       }
-      fitShadow(this.dome, dd.normalize(), this.roomShown ? 2.4 : 1.5);
+      this.domeSun = !!sun && lobe.name === 'key';
+      if (this.domeSun) fitShadow(this.dome, dd.normalize(), 4, sun.reach, Math.max(R, 600));
+      else fitShadow(this.dome, dd.normalize(), this.roomShown ? 2.4 : 1.5);
       this.dome.color.copy(lobe.color);
-      this.dome.intensity = total * (this.domeGain ?? 1);
+      if (sun && lobe.dir !== undefined) this.dome.color.multiply(M.sky);   // 창과 방 전체의 보조광은 계절의 하늘빛을 띤다
+      this.dome.intensity = total * (this.domeGain ?? 1) * (sun && !this.domeSun ? SUN.amb : 1);
       this.head.intensity = 0;
-      iblDiffuse.value = keep;
+      iblDiffuse.value = keep * (sun ? M.skyK : 1);
       this.key.shadow.radius = 1.6;
     } else {
       if (this.cutout) fitShadow(this.dome, new THREE.Vector3(0.05, 1, 0.05).normalize(), 1.5);
-      this.dome.intensity = 0;
+      this.dome.intensity = 0; this.domeSun = false;
       this.head.intensity = this.headE;
-      iblDiffuse.value = 1;
+      iblDiffuse.value = sun ? M.skyK : 1;
       this.key.shadow.radius = 3.4;
     }
-    fitShadow(this.key, kd, this.roomShown ? 2.6 : 1.6);
+    // 햇빛은 가림막(천장)까지 담고, 화면에 보이는 방 전체를 덮어야 지도 밖이 밝게 새지 않는다
+    if (sun) fitShadow(this.key, kd, 4, sun.reach, Math.max(R, 600));
+    else fitShadow(this.key, kd, this.roomShown ? 2.6 : 1.6);
   }
 
   _renderScene(target, jitter, i) {
-    const r = this.renderer;
+    const r = this.renderer, room = this.roomShown;
+    // 홈 첫 장: 방이 온전히 서 있을 때만 렌즈 심도를 준다(분해·벽이 내려가는 중에는 또렷하게)
+    const dof = this.dof || (this.daylight && this.sun && room && this.explode < 0.02 && !(this.roomSink > 0.02) ? ROOM_DOF : 0);
     if (jitter) {
       this._viewOffset(halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5);
-      if (this.dof > 0) {
+      if (dof > 0) {
         // 얇은 렌즈: 조리개 원판 위의 한 점에서 초점(타깃)을 바라본다 → 매크로 사진 같은 얕은 심도
-        const a = halton(i, 13) * Math.PI * 2, rad = Math.sqrt(halton(i, 17)) * this.dof * this.cam.dist;
+        const a = halton(i, 13) * Math.PI * 2, rad = Math.sqrt(halton(i, 17)) * dof * this.cam.dist;
         const rt = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
         this.camera.position.addScaledVector(rt, Math.cos(a) * rad).addScaledVector(up, Math.sin(a) * rad);
         this.camera.lookAt(this.cam.target); this.camera.updateMatrixWorld();
       }
     } else this._viewOffset(0, 0);
     if (jitter || this.shadowDirty) { this._lights(jitter, i); r.shadowMap.needsUpdate = true; this.shadowDirty = jitter; }
-    const room = this.roomShown;
     this.root.visible = true; this.lineRoot.visible = false; this.ground.visible = !room; this.props.visible = room || !this.roomOn;
     if (room) {
-      // 카메라가 벽 뒤로 가면 그 벽은 감춘다
-      const cp = this.camera.position;
-      for (const w of this.roomWalls) w.group.visible = w.name === 'back' ? cp.z > this.roomPlanes.zb : cp.x > this.roomPlanes.xl;
+      // 카메라가 벽 뒤로 가면 그 벽은 감춘다. roomSink 만큼 벽과 바닥 소품을 바닥 아래로 내린다.
+      const cp = this.camera.position, drop = (this.roomSink || 0) * (this.roomH + 300);
+      for (const w of this.roomWalls) { w.group.visible = w.name === 'back' ? cp.z > this.roomPlanes.zb : cp.x > this.roomPlanes.xl; w.group.position.y = -drop; }
+      if (this.roomBase) this.roomBase.position.y = -drop;
+      if (this.sunCeil) this.sunCeil.visible = !drop;
+      // 가구 위에 얹은 책·쿠션은 가구가 풀리기 시작하면 치운다
+      if (this.styling) this.styling.visible = this.explode < 0.02;
     }
     this.dimLines.visible = this.dimsOn;
     if (this.cutout) { this.scene.background = null; r.setClearColor(0x000000, 0); }
-    else { r.setClearColor(new THREE.Color(this.theme.dark ? '#1b1f1d' : '#dfe2df'), 1); }
+    else { r.setClearColor(new THREE.Color(this.theme.dark ? '#1c1c1a' : '#e4e2db'), 1); }
     r.setRenderTarget(target);
     r.clear();
     r.render(this.scene, this.camera);
     r.setRenderTarget(null);
-    if (jitter) { if (this.dof > 0) this._placeCamera(); this._viewOffset(0, 0); }
+    if (jitter) { if (dof > 0) this._placeCamera(); this._viewOffset(0, 0); }
   }
 
   /** 모델을 화면 한쪽으로 밀어 그린다(글자와 겹치지 않게). viewShift = [가로, 세로] 비율. */
@@ -941,7 +1028,10 @@ export class Stage {
     this.lib.dispose(); this.assets.dispose();
     for (const k of ['rtA', 'rtS', 'rtB', 'rtL']) if (this[k]) this[k].dispose();
     this.envRT.dispose();
+    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    for (const m of [this.coveMat, this.presentMat, this.outlineMat, this.glassEdge, this.fillMat, this.lineMat, this.hiMat, this.stepMat, this.dimLines.material, this.postQuad.geometry]) if (m) m.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove(); this.labelBox.remove(); if (this.callBox) this.callBox.remove();
   }
 }
