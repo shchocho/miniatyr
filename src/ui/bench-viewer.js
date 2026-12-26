@@ -4,7 +4,7 @@ import { h, icon, toast, store, seg, toggleFullscreen } from './dom.js';
 import { SEASONS } from '../data/seasons.js';
 import { sheetViewer } from './sheetview.js';
 
-const VIEW_ORDER = ['iso', 'front', 'side', 'top'];
+export const VIEW_ORDER = ['iso', 'front', 'side', 'top'];
 const VIEW_NAME = { iso: '등각', front: '정면', side: '측면', top: '위' };
 
 // 룸 배경을 쓸지(품목을 넘나들어도 이번 방문 동안 유지)

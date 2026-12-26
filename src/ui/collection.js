@@ -18,14 +18,18 @@ function card(it, N) {
         h('p', { class: 'card__dims' }, `${dimsText(it.dims, N)} mm · 1:${N}`))));
 }
 
+// 고르던 조건은 이번 방문 동안 남는다: 가구를 보고 돌아와도 처음부터 다시 거르지 않게
+const f = { cat: 'all', q: '', sort: 'no', view: 'grid' };
+/** 가구를 열기 직전에 지금 자리를 #collection 으로 적어 둔다. 뒤로 가기가 홈 첫 장이 아니라 고르던 자리로 온다. */
+const markPlace = () => { try { history.replaceState(null, '', '#collection'); } catch { /* 주소를 바꿀 수 없는 틀 안에서는 그대로 둔다 */ } };
+
 export function collectionSection(ctx, { N }) {
   let disposed = false, manifest = null;
-  const f = { cat: 'all', q: '', sort: 'no', view: 'grid' };
-  const grid = h('div', { class: 'grid', id: 'grid' });
+  const grid = h('div', { class: 'grid', id: 'grid', onclick: (e) => { if (e.target.closest('a')) markPlace(); } });
   const count = h('p', {});
   const cats = seg(CATS.map((c) => [c.id, c.ko]), { label: '분류', value: f.cat, onSelect: (id) => { f.cat = id; draw(); } });
-  const q = h('input', { type: 'search', id: 'q', placeholder: '이름으로 찾기 (예: 빌리, KALLAX)', 'aria-label': '가구 이름으로 찾기', oninput: (e) => { f.q = e.target.value.trim().toLowerCase(); draw(); } });
-  const sort = h('select', { id: 'sort', 'aria-label': '정렬', onchange: (e) => { f.sort = e.target.value; draw(); } }, SORTS.map(([v, t]) => h('option', { value: v }, t)));
+  const q = h('input', { type: 'search', id: 'q', placeholder: '이름으로 찾기 (예: 빌리, KALLAX)', 'aria-label': '가구 이름으로 찾기', value: f.q, oninput: (e) => { f.q = e.target.value.trim().toLowerCase(); draw(); } });
+  const sort = h('select', { id: 'sort', 'aria-label': '정렬', onchange: (e) => { f.sort = e.target.value; draw(); } }, SORTS.map(([v, t]) => h('option', { value: v, selected: v === f.sort }, t)));
   const viewOpt = (ic, label) => ({ class: 'seg__ic', html: `${icon(ic)}<span>${label}</span>` });
   const views = seg([['grid', null, viewOpt('grid', '격자')], ['lineup', null, viewOpt('bars', '크기 비교')], ['room', null, viewOpt('cube', '3D 쇼룸')]], { label: '보기 방식', value: f.view, onSelect: (v) => { f.view = v; draw(); } });
   const el = h('section', { class: 'sec wrap', id: 'collection' },
@@ -54,7 +58,7 @@ export function collectionSection(ctx, { N }) {
       if (!webglSupported()) { fail('이 기기에서는 3D 쇼룸을 쓸 수 없습니다. 격자 보기를 이용해 주세요.'); return; }
       room = new Showroom(host, {
         dark: ctx.isDark(), lowPower: ctx.lowPower, match: roomMatch,
-        onOpen: (it) => { location.hash = `#item-${it.id}`; },
+        onOpen: (it) => { markPlace(); location.hash = `#item-${it.id}`; },
         onProgress: (a, b) => { prog.firstChild.textContent = a >= b ? `방 ${room.rooms.length}개 · 가구 ${b}개` : `가구 놓는 중 ${a}/${b}`; },
         onFocus: (it, roomName) => {
           cardEl.hidden = !it; if (!it) return;
@@ -71,15 +75,19 @@ export function collectionSection(ctx, { N }) {
   // 실물 크기 비교: 모든 가구를 같은 축척으로 한 줄에 세운다
   function lineup(list) {
     const ppm = 320 / 2400, row = h('div', { class: 'lineup__row' });
-    for (const it of [...list].sort((a, b) => a.dims[2] - b.dims[2])) {
+    let low = 0;   // 비스듬히 본 그림이 바닥선 아래로 가장 많이 내려온 길이. 이름표는 그 아래에 한 줄로 선다
+    for (const it of [...list].sort((a, b) => b.dims[2] - a.dims[2])) {
       const m = manifest && manifest[it.id];
       const size = m ? (720 * ppm) / m.k : (it.dims[2] * ppm) / 0.8;
       const drop = m ? (1 - m.base) * size : size * 0.12;
+      low = Math.max(low, drop * 0.8);   // 그림 밑 투명한 여백을 뺀 만큼
       row.append(h('a', { class: 'lineup__item', href: `#item-${it.id}`, title: `${it.name} ${it.type}` },
         h('img', { src: thumb(it.id), alt: `${it.name} ${it.type}`, loading: 'lazy', style: { width: `${size}px`, height: `${size}px`, marginBottom: `${-drop}px` } }),
         h('span', { html: `${esc(it.name)}<br>${fmt(it.dims[2] / 10, 0)}cm` })));
     }
-    return [row, h('div', { class: 'lineup__pad' })];
+    row.style.setProperty('--low', `${low}px`);
+    row.style.marginBottom = `${low + 44}px`;
+    return [row];
   }
 
   function draw() {
@@ -99,7 +107,11 @@ export function collectionSection(ctx, { N }) {
     closeRoom();
     grid.className = f.view === 'grid' ? 'grid' : 'lineup';
     grid.replaceChildren();
-    if (!list.length) { grid.append(h('p', { class: 'empty' }, '조건에 맞는 가구가 없습니다. 분류를 "전체"로 바꾸거나 다른 이름으로 찾아보세요.')); return; }
+    if (!list.length) {
+      const reset = () => { f.cat = 'all'; f.q = q.value = ''; cats.set('all'); draw(); q.focus(); };
+      grid.append(h('div', { class: 'empty' }, h('p', {}, '조건에 맞는 가구가 없습니다.'), h('button', { type: 'button', class: 'btn', onclick: reset }, '조건 지우고 전체 보기')));
+      return;
+    }
     grid.append(...(f.view === 'grid' ? list.map((it) => card(it, N)) : lineup(list)));
   }
   draw();

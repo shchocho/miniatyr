@@ -182,14 +182,15 @@ export function classify(p) {
     case 'rbox': {
       const d = [...p.size].sort((a, b) => a - b);
       const stock = hint || (soft ? 'foam' : d[1] >= d[0] * 3 ? 'sheet' : 'block');
-      return { stock, cut: { l: d[2], w: d[1], t: d[0], r: p.r } };
+      return { stock, cut: stock === 'stick' ? { l: d[2], a: d[1], b: d[0], r: p.r } : { l: d[2], w: d[1], t: d[0], r: p.r } };
     }
     case 'cyl': {
       const dia = 2 * Math.max(p.r, p.r2 ?? p.r), dia2 = 2 * Math.min(p.r, p.r2 ?? p.r);
-      if (hint) return { stock: hint, cut: { d: dia, l: p.len, d2: dia2 } };
-      if (p.len >= dia * 1.4) return { stock: 'rod', cut: { d: dia, l: p.len, d2: dia2 } };
-      if (p.len <= dia * 0.45) return { stock: 'disc', cut: { d: dia, t: p.len } };
-      return { stock: 'turn', cut: { d: dia, l: p.len, d2: dia2 } };
+      const stock = hint || (p.len >= dia * 1.4 ? 'rod' : p.len <= dia * 0.45 ? 'disc' : 'turn');
+      // 재료마다 재단표가 읽는 치수 이름이 다르다: 원판은 두께(t), 쿠션은 길이 × 폭 × 두께
+      if (stock === 'disc') return { stock, cut: { d: dia, t: p.len } };
+      if (stock === 'foam') return { stock, cut: { l: p.len, w: dia, t: dia } };
+      return { stock, cut: { d: dia, l: p.len, d2: dia2 } };
     }
     case 'sph':
       return { stock: 'bead', cut: { d: 2 * p.r } };

@@ -137,7 +137,7 @@ export function storySection(ctx, { N, toCollection }) {
     callouts();
     apply(true);
     requestAnimationFrame(() => { poster.style.opacity = '0'; });
-  }).catch(() => {});
+  }).catch((e) => console.error(e));   // 3D 를 못 띄우면 썸네일(poster)이 그대로 남는다
 
   return {
     el,

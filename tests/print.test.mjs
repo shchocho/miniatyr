@@ -197,7 +197,7 @@ test('출력용 두께 보정: 내보내기(완성형·키트 STL)가 출력용 
   const back = EX.modelTriangles(pm).find((g) => g.part.name === '뒤판');
   const span = [0, 1, 2].map((a) => Math.max(...back.pts.map((p) => p[a])) - Math.min(...back.pts.map((p) => p[a])));
   near(Math.min(...span), 0.84, 0.02, '완성형 STL 뒤판 두께');
-  const kit = EX.kitTriangles(pm, { bed: FINE.bed[0] }).flat().find((it) => it.part?.name === '뒤판');
+  const kit = EX.kitTriangles(pm, { bed: FINE.bed }).flat().find((it) => it.part?.name === '뒤판');
   assert.ok(kit, '키트에 뒤판이 있음');
   near(Math.max(...kit.pts.map((p) => p[2])), 0.84, 0.02, '키트 뒤판 높이');
 });
@@ -290,6 +290,17 @@ test('출력 점검 보고: BILLY 는 키트, KLIPPAN 은 조립형·키트 둘 
   for (const id of ['billy', 'klippan']) {
     const r = rep(id), a = analyse(getItem(id), 12);
     assert.equal(a.printPlates, r.plates); assert.equal(a.printFit, r.fitsBed); assert.equal(a.printGrams, r.grams); assert.equal(a.recommend, r.recommend.join('+'));
+  }
+});
+
+test('부품 키트: 어느 프린터를 골라도 판보다 작은 부품은 판 밖으로 나가지 않는다', async () => {
+  const EX = await import('../src/core/export.js');
+  for (const id of ['billy', 'malm-dresser', 'klippan', 'poang', 'duktig']) for (const { id: pid } of PRINTERS) {
+    const prof = printProfile(pid, 'fine'), [W, D] = prof.bed;
+    for (const plate of EX.kitTriangles(printModel(buildModel(getItem(id), { N: 12 }), prof).model, { bed: prof.bed })) for (const it of plate) {
+      if (it.w > W || it.h > D) continue;   // 판보다 큰 부품은 보고의 oversize 로 알린다
+      for (const q of it.pts) assert.ok(q[0] <= W + 1e-6 && q[1] <= D + 1e-6, `${id} ${pid} ${it.part.name} (${q[0].toFixed(1)}, ${q[1].toFixed(1)}) > ${W}×${D}`);
+    }
   }
 });
 

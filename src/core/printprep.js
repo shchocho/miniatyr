@@ -211,7 +211,7 @@ export const fitsUpright = (sz, bed) => Math.max(sz[0], sz[1]) <= Math.max(bed[0
  */
 export function printReport(pm, profile) {
   const N = pm.N, sz = pm.bbox.size, size = [sz[0] / N, sz[2] / N, sz[1] / N];   // 폭 × 깊이 × 높이
-  const plates = kitTriangles(pm, { bed: profile.bed[0] });
+  const plates = kitTriangles(pm, { bed: profile.bed });
   let oversize = 0;
   for (const pl of plates) for (const it of pl) if (it.w > profile.bed[0] || it.h > profile.bed[1]) oversize++;
   let vol = 0, mm3 = 0;

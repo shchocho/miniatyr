@@ -39,16 +39,19 @@
 
 | 컴포넌트 | 변형 | 상태 | 접근성 |
 | --- | --- | --- | --- |
-| `.btn` 버튼 | `--mat`(주 행동, 잉크) `--ghost` `--icon` `--sm` `--lg` | hover(바탕 바뀜) · active(0.98) · `aria-pressed`(잉크) · disabled | 최소 40px(작은 것 32px, 터치 기기 40px), 포커스 링 강조색 |
+| `.btn` 버튼 | `--mat`(주 행동, 잉크) `--ghost` `--icon` `--sm` `--lg` | hover(바탕 바뀜) · active(0.98) · `aria-pressed`(잉크) · disabled | 최소 40px(작은 것 32px, 터치 기기 40px), 포커스 링 강조색. 아이콘 단추는 옆 여백 0(여백이 남으면 아이콘이 찌그러진다) |
 | `.seg` 세그먼트 | `--mono` | `aria-pressed`(흰 바탕 + 테두리) | `role="group"` + 레이블 |
 | `.tabs` / `.tabpanel` | `.tabpanel__next`(끝의 다음 단계 버튼) | `aria-selected` | `role="tablist"`/`tab`/`tabpanel`, 화살표·Home·End 로 이동 |
 | `.switch` · `.range` | | checked · focus, `--p` 로 채움 표시 | 실제 `checkbox`, `aria-label` |
 | `.card` 가구 카드 | | hover 에서 테두리만 진해진다 | 링크 하나 |
-| `.panel` / `.field` | `--flat` | | |
+| `.panel` / `.field` | `--sort` `--area` | 안쪽 입력칸의 초점을 칸 전체 테두리로 | 고르기 칸(`select`)에는 늘 아래 화살표가 보인다 |
+| `.note` 안내 줄 | `--warn` `--act`(오른쪽에 버튼 하나, 예: 백업 되돌리기) | | |
+| `.badge` 부품 기호 | 재단표에서는 버튼 | `aria-pressed` | 줄 전체 대신 이 버튼이 키보드 초점을 받는다 |
+| `.lineup` 크기 비교 | | | 큰 가구부터. 이름표는 가장 깊은 그림보다 아래에 한 줄(`--low`) |
 | `.title__meta` 분류·순번 줄 | | | 고정폭 작은 글자. 이름 아래 정보 줄로 두고, 제목 위 장식 라벨로 쓰지 않는다 |
 | `.hud` 계측 표시 | `--tl` `--bl` `--br` `--c` | | 3D 위 보조 정보, 불투명 칩, `pointer-events: none` |
 | `.viewer` 3D·도면 뷰어 | 전체 화면 | | 캔버스 `role="img"`, 같은 정보가 표·탭에 있음 |
-| `.t` 표 | | 행 hover · `is-on`(옅은 강조) | `scope="col"`, 행은 키보드로 선택 |
+| `.t` 표 | | 행 hover · `is-on`(옅은 강조) | `scope="col"`, 고르기는 줄 안의 기호 버튼(`.badge`)으로 |
 | `.step` 조립 단계 | `is-done` `is-cur` | `aria-current="step"` | 완료 버튼 `aria-pressed` |
 | `.toast` · `.pal` 검색 | | | `role="status"` / `role="dialog"`, 그림자는 여기에만 |
 | `.pagehead` 페이지 머리 | `--split`(오른쪽에 도구) | | 홈 밖의 화면마다 h1 하나 + 설명 한 줄 |

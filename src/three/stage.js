@@ -208,6 +208,7 @@ export class Stage {
     pts.push(new THREE.Vector2(10, 40));
     const geo = new THREE.LatheGeometry(pts, 96);
     this.coveMat = withIbl(new THREE.MeshStandardMaterial({ color: 0xd6d9d6, roughness: 0.96, metalness: 0, side: THREE.DoubleSide }));
+    this.coveR = 1;   // 모델에 맞춘 호리존 크기(_layoutSet). 실제 크기는 _placeCamera 가 카메라 거리까지 보고 정한다
     const g = (this.ground = new THREE.Mesh(geo, this.coveMat));
     g.receiveShadow = true;
     this.scene.add(g);
@@ -499,7 +500,7 @@ export class Stage {
     if (this.roomOn) {
       this._buildRoom();
       // 분해·조립 때 돌아갈 스튜디오 호리존도 이 모델 크기에 맞춰 둔다
-      this.ground.scale.setScalar(R); this.ground.position.set(this.center.x, 0, this.center.z);
+      this.coveR = R; this.ground.position.set(this.center.x, 0, this.center.z);
       return;
     }
     let floorY = 0;
@@ -530,7 +531,7 @@ export class Stage {
       rim.rotation.x = Math.PI / 2; rim.position.copy(coin.position); rim.position.y = 2 * N;
       this.props.add(rim);
     }
-    this.ground.scale.setScalar(R * (this.mini ? 1.5 : 1));
+    this.coveR = R * (this.mini ? 1.5 : 1);
     this.ground.position.set(this.center.x, floorY, this.center.z);
   }
 
@@ -675,15 +676,20 @@ export class Stage {
 
   _placeLabels() {
     if (this.calls && this.calls.length) {
-      const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3(), on = this.explode > 0.4 && this.style !== 'line';
+      const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3(), on = this.explode > 0.4 && this.style !== 'line', put = [];
       for (const c of this.calls) {
         const mesh = this.meshes.get(c.id);
         if (!on || !mesh || !mesh.visible) { c.el.style.opacity = '0'; continue; }
         const p = mesh.userData.part;
         v.set(mesh.position.x - p.pos[0] + p.center[0], mesh.position.y - p.pos[1] + p.center[1], mesh.position.z - p.pos[2] + p.center[2]).project(this.camera);
-        c.el.style.transform = `translate(${c.lead ? '0' : '-50%'},-50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+        put.push({ c, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, w: c.lead ? (c.w ||= c.el.offsetWidth) : 0 });
         c.el.style.opacity = String(Math.min(1, (this.explode - 0.4) * 3.5));
       }
+      put.sort((a, b) => a.y - b.y).forEach((a, i) => {
+        // 이름표가 위의 것과 겹치면 바로 아래로 민다
+        if (a.w) for (const b of put.slice(0, i)) if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + 28) a.y = b.y + 28;
+        a.c.el.style.transform = `translate(${a.c.lead ? '0' : '-50%'},-50%) translate(${a.x}px, ${a.y}px)`;
+      });
     }
     if (!this.dimsOn || !this.dimAnchors) return;
     const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3();
@@ -811,7 +817,10 @@ export class Stage {
   _placeCamera() {
     const c = this.cam, sp = Math.sin(c.phi);
     this.camera.position.set(c.target.x + c.dist * sp * Math.sin(c.theta), c.target.y + c.dist * Math.cos(c.phi), c.target.z + c.dist * sp * Math.cos(c.theta));
-    this.camera.near = Math.max(5, c.dist - this.R * 6); this.camera.far = c.dist + this.R * 60;
+    // 세로로 긴 화면에서는 카메라가 멀리 물러난다. near 가 커지면 발 앞 바닥이 잘려 띠로 보이고,
+    // 호리존(벽까지 10배) 밖으로 나가면 앞벽이 가구를 가린다. 그래서 near 는 거리의 0.4배까지, 호리존은 카메라를 담을 만큼
+    if (!this.cutout) this.ground.scale.setScalar(Math.max(this.coveR, (c.dist * sp) / 8.5));
+    this.camera.near = Math.max(5, Math.min(c.dist - this.R * 6, c.dist * 0.4)); this.camera.far = c.dist + this.R * 60;
     this.camera.lookAt(c.target);
     this.head.position.copy(this.camera.position); this.head.target.position.copy(c.target);
     this.camera.updateProjectionMatrix();

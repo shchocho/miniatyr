@@ -119,7 +119,7 @@ export function analyse(item, N, { fit = false } = {}) {
   for (const g of groups) for (const t of g.tris) { const a = g.pts[t[0]], b = g.pts[t[1]], c = g.pts[t[2]]; vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; tris += 1; }
   const [w, d, hh] = model.bbox.size, size = [w / N, d / N, hh / N];   // 폭(x) · 높이(y) · 깊이(z) 실물 순서 → 아래에서 바로잡음
   const S = [size[0], size[2], size[1]];   // 폭 × 깊이 × 높이(mm)
-  const plates = EX.kitTriangles(model, { bed: BEDS.fdm[0] });
+  const plates = EX.kitTriangles(model, { bed: BEDS.fdm });
   let unstable = 0, oversize = 0, kitParts = 0;
   for (const pl of plates) for (const it of pl) {
     kitParts++;
@@ -207,7 +207,7 @@ function renderOne(id, N, mode = 'assembled', pk = 'fdm', print = false, view = 
   const item = getItem(id); if (!item) throw new Error(`no item ${id}`);
   const prof = PROFILES[pk], raw = buildModel(item, { N });
   const model = print ? printModel(raw, prof).model : raw;   // print: 내보내기와 같은 출력용 모델(두께 보정)
-  const groups = mode === 'kit' ? EX.kitTriangles(model, { bed: prof.bed[0] })[0] : EX.modelTriangles(model);
+  const groups = mode === 'kit' ? EX.kitTriangles(model, { bed: prof.bed })[0] : EX.modelTriangles(model);
   const t0 = Date.now(), res = simulate(groups, prof, { render: (g) => makeRenderer({ ...g, view }) });
   mkdirSync(OUT, { recursive: true });
   const file = `${id}-1x${N}-${mode}-${pk}${print ? '-print' : ''}.png`;

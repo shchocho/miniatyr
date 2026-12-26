@@ -5,8 +5,8 @@ import { CATALOG } from '../src/data/catalog.js';
 import { ORIGINALS } from '../src/data/originals.js';
 import { buildModel } from '../src/core/kit.js';
 import { orientedMesh, triangulate, V, meshRBox, meshExtrude, roundedRect } from '../src/core/geom.js';
-import { cutList, nest, linearPlan, flatPiece } from '../src/core/cutlist.js';
-import { buildSheets } from '../src/core/sheets.js';
+import { cutList, nest, linearPlan, flatPiece, shoppingList } from '../src/core/cutlist.js';
+import { wrapWords, buildSheets, localDate } from '../src/core/sheets.js';
 import { projectParts, isoView, VIEWS } from '../src/core/project.js';
 import * as EX from '../src/core/export.js';
 import { snapSheet, fmt } from '../src/core/scale.js';
@@ -115,6 +115,47 @@ test('내보내기: STL·ZIP·PDF·DXF·CSV 형식이 맞다', () => {
   assert.ok(obj.includes('usemtl') && mtl.includes('newmtl'));
 });
 
+test('재단표: 모든 가구의 치수·도면에 깨진 값이 없고, 만들 재료는 하나도 준비물에서 빠지지 않는다', () => {
+  for (const it of CATALOG) {
+    const m = buildModel(it, { N: 12 }), list = cutList(m), need = shoppingList(list, m).items;
+    for (const r of list.rows) assert.ok(!/NaN|undefined/.test(r.dim + r.dimReal), `${it.id} ${r.name} ${r.dim}`);
+    for (const r of list.rows) assert.ok(r.opt || need.some((x) => x.rows.includes(r.label)), `${it.id} ${r.name}(${r.stock}) 준비물 없음`);
+    for (const x of need) assert.ok(!/NaN|undefined| 0 /.test(` ${x.name} ${x.amount} `), `${it.id} ${x.name} ${x.amount}`);
+  }
+  for (const id of ['ektorp', 'duktig', 'fabrikor']) for (const s of buildSheets(buildModel(CATALOG.find((i) => i.id === id), { N: 12 }))) assert.ok(!/NaN|undefined/.test(s.svg), `${id} ${s.id}`);
+});
+
+test('도면: 분해도의 부품 기호가 표제란(y 182)을 침범하지 않는다', () => {
+  const it = CATALOG.find((i) => i.id === 'mulgyeol-sideboard');
+  const svg = buildSheets(buildModel(it, { N: 12 })).find((s) => s.id === 'ex').svg;
+  const ys = [...svg.matchAll(/<circle cx="(?:20|180)" cy="([\d.]+)" r="3.2"/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+  assert.ok(ys.length > 10 && ys[ys.length - 1] + 3.2 < 182, `맨 아래 기호 y ${ys[ys.length - 1]}`);
+});
+
+test('도면: 작성 날짜는 이 기기의 날짜다(한국 오전 9시 전에도 어제로 찍히지 않는다)', () => {
+  const tz = process.env.TZ;
+  try {
+    process.env.TZ = 'Asia/Seoul';
+    assert.equal(localDate(new Date('2026-01-01T20:00:00Z')), '2026-01-02');
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('DXF: 판보다 큰 부품도 빠지지 않는다(자기 크기의 틀에 따로 넣는다)', () => {
+  for (const [id, N] of [['billy', 6], ['pax', 6], ['kallax', 12]]) {
+    const list = cutList(buildModel(CATALOG.find((i) => i.id === id), { N })), dxf = EX.toDXF(list);
+    const flat = list.rows.filter((r) => flatPiece(r, N)).reduce((a, r) => a + r.qty, 0);
+    assert.equal((dxf.match(/\nTEXT\n/g) || []).length, flat, id);
+  }
+});
+
 test('마감: 모든 마감의 재질 키가 재질 표에 있다', () => {
   for (const it of CATALOG) for (const f of it.finishes) for (const k of Object.values(f.map)) assert.ok(MATERIALS[k], `${it.id} ${f.name}: ${k}`);
+});
+
+test('조립도: 단계 설명이 잘리지 않고 세 줄 안에 들어간다', () => {
+  for (const it of CATALOG) for (const st of buildModel(it, { N: 12 }).steps) {
+    const l = wrapWords(st.desc, 44);
+    assert.equal(l.join(' '), st.desc);
+    assert.ok(l.length <= 3 && l.every((t) => t.length <= 44), `${it.id} ${st.n}단계: ${l.length}줄`);
+  }
 });

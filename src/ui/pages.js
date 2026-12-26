@@ -45,19 +45,19 @@ const GUIDE = [
     h('p', {}, '소파는 폼보드나 발사로 덩어리(받침·등받이·팔걸이)를 만들고 각각 원단을 씌운 뒤 조립합니다. 쿠션은 스펀지를 재단해 원단으로 감싸고, 안쪽에서 양면테이프로 고정합니다. 윗면 모서리를 가위로 살짝 다듬으면 볼록한 쿠션이 됩니다.'),
   ]],
   ['print', '3D 프린트로 만들기', () => [
-    h('p', {}, '내보내기 탭에서 STL을 받습니다. "부품 키트"는 부품을 눕혀 출력판에 배치한 파일이라 서포트 없이 출력한 뒤 직접 조립할 수 있습니다. 0.8mm보다 얇은 부품이 있으면 경고가 뜨니, 두께 맞추기를 켜거나 큰 축척을 고르세요.'),
+    h('p', {}, '내보내기 탭에서 STL을 받습니다. "부품 키트"는 부품을 눕혀 출력판에 배치한 파일이라 서포트 없이 출력한 뒤 직접 조립할 수 있습니다. 고른 프린터에서 부러지기 쉬운 얇은 부품은 바깥 크기를 그대로 둔 채 안쪽으로 자동으로 두껍게 합니다. 내보내기 탭의 "출력 점검"에서 몇 개를 고쳤는지, 판에 들어가는지, 재료가 얼마나 드는지 먼저 확인하세요.'),
   ]],
 ];
 
 export function guidePage(root) {
-  const toc = h('nav', { class: 'doc__toc', 'aria-label': '목차' }, GUIDE.map(([id, t]) => h('a', { href: `#guide`, dataset: { g: id }, onclick: (e) => { e.preventDefault(); document.getElementById(`g-${id}`).scrollIntoView({ behavior: 'smooth' }); } }, t)));
+  const toc = h('nav', { class: 'doc__toc', 'aria-label': '목차' }, GUIDE.map(([id, t]) => h('a', { href: `#guide`, dataset: { g: id }, onclick: (e) => { e.preventDefault(); document.getElementById(`g-${id}`).scrollIntoView(); } }, t)));
   const page = h('div', { class: 'page wrap doc' },
     toc,
     h('div', { class: 'doc__body' },
       h('header', { class: 'pagehead' }, h('h1', {}, '도면 한 장에서 손바닥 위 가구까지'), h('p', {}, '미니어처 가구는 네 단계로 만듭니다. 각 단계는 워크벤치의 탭 하나와 짝을 이룹니다.')),
       h('ol', { class: 'flow' }, [['01', '도면', '축척을 고르면 삼면도·분해도·부품도가 그려집니다.'], ['02', '재단', '1:1 템플릿을 인쇄해 붙이고 자릅니다.'], ['03', '조립', '3D 순서를 따라 붙입니다.'], ['04', '마감', '칠하고, 씌우고, 손잡이를 답니다.']].map(([n, t, d]) => h('li', {}, h('i', {}, n), h('b', {}, t), h('span', {}, d)))),
       GUIDE.map(([id, t, body]) => h('section', { id: `g-${id}` }, h('h2', {}, t), body())),
-      h('div', { class: 'hero__cta' }, h('a', { class: 'btn btn--lg btn--mat', href: '#item-billy' }, '첫 작품으로 BILLY 만들기'), h('a', { class: 'btn btn--lg', href: '#home' }, '컬렉션 보기'))));
+      h('div', { class: 'hero__cta' }, h('a', { class: 'btn btn--lg btn--mat', href: '#item-billy' }, '첫 작품으로 BILLY 만들기'), h('a', { class: 'btn btn--lg', href: '#collection' }, '컬렉션 보기'))));
   root.append(page);
   document.title = '만드는 법 — MINIATYR';
   // 목차: 지금 읽는 절을 표시한다(화면 위 35% 선을 넘은 마지막 절, 끝까지 내리면 마지막 절)
@@ -96,7 +96,7 @@ export function labPage(root) {
       <div class="lab__item" style="${at(pad, pad, pw, ph)}">${svg.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="none" ')}</div>
       <div class="lab__card" style="${at(pad * 2 + pw, pad, cardW, cardH)};border-radius:${3.2 * mm}px">신용카드 85.6 × 54</div>
       <div class="lab__coin" style="${at(pad * 3 + pw + cardW, pad, coin, coin)}">500원</div>
-      <div class="lab__caption" style="left:${pad}px">${esc(it.name)} 정면 · 1:${S.N} · ${dimsText([w, hh], S.N)} mm (실제 크기)</div></div>`;
+      <div class="lab__caption" style="left:${pad}px">${esc(it.name)} 정면 · 1:${S.N} · ${dimsText([w, hh], S.N)} mm</div></div>`;
     go.setAttribute('href', `#item-${S.id}`);
     tbl.replaceChildren(...SCALES.map((s) => h('tr', { class: s.n === S.N ? 'is-on' : null }, h('td', { class: 'mono' }, s.label), h('td', { class: 'num' }, fmt(w / s.n, 1)), h('td', { class: 'num' }, fmt(d / s.n, 1)), h('td', { class: 'num' }, fmt(hh / s.n, 1)))));
   }
@@ -120,8 +120,10 @@ export function labPage(root) {
 }
 
 // ---------------------------------------------------------------- 내 공방
-export function workshopPage(root) {
-  const list = h('div', { class: 'projects' });
+export function workshopPage(root, ctx) {
+  const list = h('div', { class: 'projects' }), restored = h('div', { role: 'status' });
+  /** 기록을 통째로 바꾸고, 함께 담긴 테마까지 바로 화면에 입힌다(applyTheme 이 ctx.onTheme = draw 를 부른다). */
+  const swap = (data) => { store.replace(data); ctx.applyTheme(); };
   function draw() {
     const items = Object.entries(store.all().items).filter(([, v]) => v.started || (v.done && v.done.length)).map(([id, v]) => ({ it: getItem(id), v })).filter((x) => x.it).sort((a, b) => (b.v.started || 0) - (a.v.started || 0));
     list.replaceChildren();
@@ -129,7 +131,7 @@ export function workshopPage(root) {
       list.append(h('div', { class: 'panel empty-state' },
         h('p', { class: 'empty-state__t' }, '아직 시작한 작품이 없습니다'),
         h('p', {}, '가구를 골라 조립 탭에서 단계를 체크하면 여기에 진행 상황이 쌓입니다. 기록은 이 기기의 브라우저에만 저장됩니다.'),
-        h('a', { class: 'btn btn--mat', href: '#home' }, '컬렉션에서 고르기')));
+        h('a', { class: 'btn btn--mat', href: '#collection' }, '컬렉션에서 고르기')));
       return;
     }
     for (const { it, v } of items) {
@@ -147,7 +149,10 @@ export function workshopPage(root) {
   }
   const file = h('input', { type: 'file', id: 'ws-file', accept: 'application/json,.json', class: 'sr', onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const data = JSON.parse(await f.text()); if (!data || typeof data.items !== 'object') throw new Error(); store.replace(data); toast('백업을 불러왔습니다.'); draw(); }
+    try { const data = JSON.parse(await f.text()); if (!data || typeof data.items !== 'object') throw new Error(); const before = store.all(); swap(data);
+      // 지금 기록을 덮어쓰므로 되돌릴 길을 이 화면에 남긴다
+      restored.replaceChildren(h('div', { class: 'note note--act' }, h('span', { html: icon('info') }), h('span', {}, '백업을 불러와 이 기기의 기록을 바꿨습니다.'),
+        h('button', { type: 'button', class: 'btn btn--sm', onclick: () => { swap(before); restored.replaceChildren(); toast('불러오기 전 기록으로 되돌렸습니다.'); } }, '되돌리기'))); }
     catch { toast('백업 파일을 읽지 못했습니다. MINIATYR에서 내보낸 .json 파일인지 확인해 주세요.'); }
     e.target.value = '';
   } });
@@ -158,9 +163,10 @@ export function workshopPage(root) {
         h('button', { type: 'button', class: 'btn btn--sm', html: `${icon('down')} 백업 저장`, onclick: () => saveFile('miniatyr-backup.json', JSON.stringify(store.all(), null, 2), 'application/json') }),
         // 파일 고르기를 여는 진짜 버튼(라벨에 tabindex 를 주던 방식은 Space 키가 듣지 않았다)
         h('button', { type: 'button', class: 'btn btn--sm', html: `${icon('up')} 백업 불러오기`, onclick: () => file.click() }), file)),
-    list);
+    restored, list);
   root.append(page);
   draw();
+  ctx.onTheme = draw;   // 내 가구의 그림은 화면 밝기에 맞춰 그린다
   document.title = '내 공방 — MINIATYR';
-  return () => {};
+  return () => { ctx.onTheme = null; };
 }

@@ -74,19 +74,19 @@ function tabDraw(B) {
 /** 재단표에서 부호(label)가 같은 줄을 표시한다. 찾은 줄을 돌려준다. */
 export function markRow(B, label) {
   let hit = null;
-  for (const tr of B.panel.querySelectorAll('tbody tr')) { const on = tr.dataset.key === label; tr.classList.toggle('is-on', on); if (on) hit = tr; }
+  for (const tr of B.panel.querySelectorAll('tbody tr')) { const on = tr.dataset.key === label; tr.classList.toggle('is-on', on); tr.querySelector('.badge').setAttribute('aria-pressed', String(on)); if (on) hit = tr; }
   return hit;
 }
 function pickRow(B, r, scroll) {
   markRow(B, r.label);
   if (B.stage) B.stage.highlight(r.parts[0]);
-  if (scroll && window.innerWidth < 1040) B.view.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (scroll && window.innerWidth < 1040) B.view.el.scrollIntoView({ block: 'center' });
 }
 function tabCut(B) {
   const { item, list } = B, lin = linearPlan(list, 300), base = fileBase(B);
-  const body = h('tbody', {}, list.rows.map((r) => h('tr', { dataset: { key: r.label }, tabindex: '0',
-    onmouseenter: () => pickRow(B, r, false), onfocus: () => pickRow(B, r, false), onclick: () => pickRow(B, r, true), onkeydown: (e) => { if (e.key === 'Enter') pickRow(B, r, true); } },
-    h('td', {}, h('span', { class: 'badge' }, r.label)),
+  const body = h('tbody', {}, list.rows.map((r) => h('tr', { dataset: { key: r.label }, onmouseenter: () => pickRow(B, r, false), onclick: () => pickRow(B, r, true) },
+    // 키보드·화면 낭독기는 줄이 아니라 부호 버튼으로 고른다(줄에 초점을 주면 표로 읽히지 않는다)
+    h('td', {}, h('button', { type: 'button', class: 'badge', 'aria-pressed': 'false', 'aria-label': `${r.label} ${r.name} 3D에서 표시`, onfocus: () => pickRow(B, r, false) }, r.label)),
     // 재료는 따로 열을 두지 않고 부품 이름 아래에 둔다: 좁은 옆 칸과 휴대폰에서도 치수 열이 화면 안에 남는다
     h('td', {}, r.name, h('small', {}, `${r.info.ko} · ${r.material}`), r.opt ? h('small', {}, '선택 소품') : null, r.warn ? h('small', { class: 'warn' }, r.warn) : null, r.note ? h('small', {}, r.note) : null),
     h('td', { class: 'num' }, `×${r.qty}`),
@@ -99,7 +99,7 @@ function tabCut(B) {
     note('평면 부품은 <b>도면 → 재단 템플릿</b> 시트에 실제 크기로 배치돼 있습니다. 인쇄해 재료에 붙이면 따로 치수를 옮겨 그릴 필요가 없습니다.'),
     h('div', { class: 'exports' },
       exp('재단표 CSV', '엑셀·스프레드시트용.', 'CSV', () => saveFile(`${base}-cutlist.csv`, EX.toCSV(list, item), 'text/csv')),
-      exp('재단 도안 DXF', '레이저 커터·커팅 플로터용. 두께별 레이어로 나뉩니다.', 'DXF', () => saveFile(`${base}-cut.dxf`, EX.toDXF(list), 'application/dxf'))),
+      exp('재단 도안 DXF', '레이저 커터·커팅 플로터용. 두께별 레이어로 나뉘고, 판(300 × 200mm)보다 큰 부품은 따로 놓입니다.', 'DXF', () => saveFile(`${base}-cut.dxf`, EX.toDXF(list), 'application/dxf'))),
   ];
 }
 
@@ -111,7 +111,7 @@ function goStep(B, n) {
   if (B.stage) B.stage.setStep(S.step);
   B.renderTab();
   const el = B.panel.querySelector('.step.is-cur');
-  if (el && window.innerWidth >= 1040) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (el && window.innerWidth >= 1040) el.scrollIntoView({ block: 'nearest' });
 }
 function saveDone(B) { store.setItem(B.item.id, { done: [...B.S.done], started: store.item(B.item.id).started || Date.now() }); }
 function tabAsm(B) {
@@ -135,7 +135,7 @@ function tabAsm(B) {
         h('button', { type: 'button', class: 'step__go', 'aria-current': cur === s.n ? 'step' : null, 'aria-label': `${s.n}단계 ${s.title} 3D로 보기`, onclick: () => { stopPlay(B); goStep(B, s.n); } },
           h('span', { class: 'step__n' }, s.n), h('span', { class: 'step__t' }, s.title)),
         h('button', { type: 'button', class: 'step__ck', 'aria-label': done ? `${s.n}단계 완료 취소` : `${s.n}단계 완료로 표시`, 'aria-pressed': String(done), html: icon('check'),
-          onclick: () => { if (done) S.done.delete(s.n); else S.done.add(s.n); saveDone(B); B.renderTab(); if (S.done.size === steps.length) toast('모든 단계를 마쳤습니다. 완성을 축하합니다!'); } }),
+          onclick: () => { if (done) S.done.delete(s.n); else S.done.add(s.n); saveDone(B); B.renderTab(); if (!done && steps.every((x) => S.done.has(x.n))) toast('모든 단계를 마쳤습니다. 완성을 축하합니다!'); } }),
         h('span', { class: 'step__d' }, s.desc), names ? h('span', { class: 'step__parts' }, names) : null,
         s.tip ? h('span', { class: 'step__tip' }, s.tip) : null);
     })),
@@ -175,8 +175,8 @@ function tabOut(B) {
     h('h3', {}, '3D 모델'),
     h('div', { class: 'exports' },
       exp('완성형 STL', '조립된 모습 한 덩어리. 장식용으로 통째 출력할 때.', 'STL', () => saveFile(`${base}.stl`, EX.toSTL(EX.modelTriangles(pm)), 'model/stl')),
-      exp('부품 키트 STL', `부품을 눕혀 출력판(${prof.bed[0]}mm)에 배치. 출력 후 직접 조립합니다.`, 'STL', async () => {
-        const plates = EX.kitTriangles(pm, { bed: prof.bed[0] });
+      exp('부품 키트 STL', `부품을 눕혀 출력판(${prof.bed[0]} × ${prof.bed[1]}mm)에 배치. 출력 후 직접 조립합니다.`, 'STL', async () => {
+        const plates = EX.kitTriangles(pm, { bed: prof.bed });
         if (plates.length === 1) await saveFile(`${base}-kit.stl`, EX.toSTL(plates[0]), 'model/stl');
         else await saveFile(`${base}-kit.zip`, new Blob([EX.zip(plates.map((p, i) => ({ name: `${base}-kit-${i + 1}.stl`, data: EX.toSTL(p) })))]), 'application/zip');
       }),

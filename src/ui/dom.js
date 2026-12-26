@@ -130,12 +130,13 @@ export const store = {
   all: () => state,
   replace(next) { state = sanitize(next); syncMine(); this.save(); },
   mine: () => state.mine,
-  /** 검사를 통과한 spec 을 내 가구에 넣고, 정해진 id 를 돌려준다. */
+  /** 검사를 통과한 spec 을 내 가구에 넣고, 정해진 id 를 돌려준다. 꽉 찼으면 오래된 것을 지우지 않고 알린다. */
   addMine(spec) {
+    if (state.mine.length >= MINE_MAX) throw new Error(`내 가구는 ${MINE_MAX}개까지 담을 수 있습니다. 쓰지 않는 가구를 지우고 다시 저장해 주세요.`);
     const base = `my-${spec.id.replace(/^my-/, '')}`.slice(0, 34);
     let id = base;
     for (let i = 2; state.mine.some((m) => m.id === id); i++) id = `${base}-${i}`;
-    state.mine = [{ ...spec, id }, ...state.mine].slice(0, MINE_MAX);
+    state.mine = [{ ...spec, id }, ...state.mine];
     syncMine(); this.save();
     return id;
   },

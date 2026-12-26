@@ -84,7 +84,9 @@ export function makePage(root, ctx) {
         spec.blurb ? h('p', {}, spec.blurb) : null,
         issues.length ? h('div', { class: 'note note--warn' }, h('span', { html: icon('warn') }), h('div', {}, h('p', {}, '검사에 걸린 곳이 남았습니다. 그대로 써도 되지만 도면이 어색할 수 있습니다.'), h('ul', { class: 'make__issues' }, issues.map((t) => h('li', {}, t))))) : null,
         h('div', { class: 'make__go' },
-          h('button', { type: 'button', class: 'btn btn--mat', onclick: () => { const id = store.addMine(spec); result = null; location.hash = `#item-${id}`; } }, '저장하고 워크벤치에서 열기'),
+          h('button', { type: 'button', class: 'btn btn--mat', onclick: () => {
+            try { const id = store.addMine(spec); result = null; location.hash = `#item-${id}`; } catch (err) { say(err.message, true); }
+          } }, '저장하고 워크벤치에서 열기'),
           h('button', { type: 'button', class: 'btn btn--ghost', onclick: () => { result = null; showResult(); say(''); text.focus(); } }, '버리기')))));
   }
   const form = h('form', { class: 'panel make__form', onsubmit: async (e) => {
@@ -114,7 +116,6 @@ export function makePage(root, ctx) {
       h('div', { class: 'make__main' }, API_HERE ? [form, out] : slot()),
       h('section', { class: 'make__mine', 'aria-labelledby': 'make-mine-t' }, h('h2', { id: 'make-mine-t' }, '내 가구'), mineBox))));
   drawMine();
-  
   ctx.onTheme = () => { drawMine(); if (result) showResult(); };
   document.title = '새 가구 — MINIATYR';
   return () => { clearInterval(timer); ctx.onTheme = null; };

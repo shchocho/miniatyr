@@ -6,8 +6,9 @@ import { CATALOG } from '../src/data/catalog.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const [W = '1280', H = '800'] = process.argv.slice(2);
-const PORT = 5231, server = await start(PORT), base = `http://localhost:${PORT}/index.html`;
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const PORT = 5231 + (Number(W) % 100), server = await start(PORT), base = `http://localhost:${PORT}/index.html`;   // 폭마다 다른 포트라 한꺼번에 돌릴 수 있다
+// 윈도우는 그래픽 카드(d3d11)로 그려 1분 안에 끝난다. 다른 곳은 어디서나 되는 소프트웨어 그리기
+const b = await chromium.launch({ args: [...(process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist'] });
 const pg = await b.newPage({ viewport: { width: Number(W), height: Number(H) } });
 await pg.addInitScript(() => { Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 }); });
 const errors = [], results = [];
@@ -47,7 +48,7 @@ await pg.waitForTimeout(600);
 check('컬렉션: 크기 비교 보기', (await pg.locator('#grid .lineup__item').evaluateAll((c) => c.length)) === CATALOG.length);
 await tap('#collection .sec__head [aria-label="보기 방식"] button:nth-child(1)');
 check('컬렉션: 격자로 돌아오기', (await pg.locator('#grid .card').evaluateAll((c) => c.length)) === CATALOG.length);
-await pg.waitForTimeout(300);
+await pg.waitForSelector('.story__ui.is-out', { state: 'attached', timeout: 8000 }).catch(() => {});
 check('홈: 이야기가 끝나면 고르기 막대를 거둔다', await pg.locator('.story__ui').first().evaluate((e) => e.classList.contains('is-out')));
 await tap('#collection .sec__head [aria-label="보기 방식"] button:nth-child(3)');
 await pg.waitForTimeout(1500);
@@ -110,6 +111,32 @@ await go('#home', 800); await go('#item-billy', 800); await go('#home', 1500);
 await pg.waitForSelector(endSeg, { state: 'attached', timeout: 30000 }).catch(() => {});
 const endNow = (await pressed(endSeg)).join();
 check('홈 재방문: 끝 장 보기가 처음 상태(실물)로', endNow === '실물', endNow || '끝 장을 찾지 못함');
+
+// ───── 돌아오기 · 키보드 · 백업
+await go('#collection', 1200);
+await pg.fill('#q', 'kallax');
+await tap('#grid .card[href="#item-kallax"]'); await pg.waitForTimeout(1500);
+await pg.goBack(); await pg.waitForTimeout(1200);
+check('돌아오기: 찾던 말과 카드가 그대로', (await pg.inputValue('#q')) === 'kallax' && (await pg.evaluate(() => document.activeElement?.hash)) === '#item-kallax');
+await pg.fill('#q', '없는가구'); await pg.waitForTimeout(200);
+await tap('#grid .empty button');
+check('컬렉션: 빈 결과에서 조건 지우기', (await pg.inputValue('#q')) === '' && (await pg.locator('#grid .card').evaluateAll((c) => c.length)) === CATALOG.length);
+await go('#item-poang', 1500);
+await tap('.skip'); await pg.waitForTimeout(500);
+check('건너뛰기 링크: 화면은 그대로, 초점은 본문', (await pg.textContent('.title h1')) === 'POÄNG' && (await pg.evaluate(() => document.activeElement?.id)) === 'app');
+await tap('#tab-asm'); await pg.waitForTimeout(400);
+await pg.focus('#tabpanel .step:nth-child(1) .step__ck'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
+check('조립 체크 뒤에도 초점이 남는다', await pg.evaluate(() => document.activeElement?.classList.contains('step__ck')));
+check('조립: 단계 수가 한 줄', await pg.locator('.player p').evaluate((e) => e.getClientRects()[0].height < 40));
+check('아이콘 단추: 아이콘이 찌그러지지 않는다', (await pg.locator('.btn--icon svg').evaluateAll((x) => x.map((e) => Math.round(e.getBoundingClientRect().width)).filter((w) => w && w < 15))).length === 0);
+await pg.evaluate(() => { for (const id of ['guide', 'lab', 'workshop']) location.hash = `#${id}`; }); await pg.waitForTimeout(1500);
+check('빠르게 옮겨 다녀도 화면은 하나', (await pg.locator('#app > *').evaluateAll((x) => x.length)) === 1 && (await pg.textContent('#app h1')).includes('만들고'));
+const doneNow = () => pg.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('miniatyr.v1')).items || {}).sort().join());
+const had = await doneNow();
+await pg.setInputFiles('input[type=file]', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ items: { billy: { done: [1] } } })) }); await pg.waitForTimeout(500);
+const loaded = await doneNow();
+await tap('.note--act button'); await pg.waitForTimeout(400);
+check('내 공방: 백업 불러오기와 되돌리기', loaded === 'billy' && (await doneNow()) === had && had.includes('poang'), `${had} → ${loaded} → ${await doneNow()}`);
 
 console.log(errors.length ? `콘솔 오류 ${errors.length}개:\n  ${[...new Set(errors)].join('\n  ')}` : '콘솔 오류 없음');
 const fails = results.filter(([ok]) => !ok).length;

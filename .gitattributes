@@ -1,0 +1,2 @@
+# Windows 의 autocrlf 가 프롬프트·코드 줄바꿈을 바꾸면 파일을 줄 단위로 읽는 테스트가 깨진다
+* text=auto eol=lf
