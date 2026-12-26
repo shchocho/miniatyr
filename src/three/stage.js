@@ -983,7 +983,7 @@ export class Stage {
 
   _tick(now) {
     if (this.disposed) return;
-    const dt = Math.min(0.05, (now - this._last) / 1000 || 0.016);
+    const dt = Math.min(0.05, Math.max(0, now - this._last) / 1000 || 0.016);   // 바쁠 때는 프레임 시각이 _last 보다 이르다. 음수면 카메라가 튄다
     this._last = now;
     if (!this.visible || !this.model || this.frozen) { this.running = false; return; }
     let moving = this._updateCamera(dt);

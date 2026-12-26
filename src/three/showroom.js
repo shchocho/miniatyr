@@ -404,7 +404,7 @@ export class Showroom {
 
   _tick(now) {
     if (this.disposed) return;
-    const raw = (now - this._last) / 1000 || 0.016, dt = Math.min(0.05, raw); this._last = now;
+    const raw = Math.max(0, now - this._last) / 1000 || 0.016, dt = Math.min(0.05, raw); this._last = now;
     if (!this.visible) { this.running = false; return; }
     let busy = this.dirty; this.dirty = false;
     // 방과 가구를 조금씩 짓는다(한 프레임에 약 10ms)

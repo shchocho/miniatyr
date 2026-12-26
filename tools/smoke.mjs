@@ -138,6 +138,11 @@ const loaded = await doneNow();
 await tap('.note--act button'); await pg.waitForTimeout(400);
 check('내 공방: 백업 불러오기와 되돌리기', loaded === 'billy' && (await doneNow()) === had && had.includes('poang'), `${had} → ${loaded} → ${await doneNow()}`);
 
+// ───── 3D: 바쁠 때는 프레임 시각이 직전 시각보다 이르다. 그런 프레임 하나에 카메라가 목표에서 멀어지면 첫 화면이 엉뚱한 곳을 비춘다
+await pg.goto(`http://localhost:${PORT}/tools/stage-test.html`); await pg.waitForFunction(() => window.ready);
+const cam = await pg.evaluate(() => { const s = window.stage; s.cam.phi = 1; s.goal.phi = 1.1; s._last = performance.now(); s._tick(s._last - 300); return s.cam.phi; });
+check('3D: 이른 프레임에도 카메라가 튀지 않는다', cam >= 1 && cam <= 1.1, cam.toFixed(2));
+
 console.log(errors.length ? `콘솔 오류 ${errors.length}개:\n  ${[...new Set(errors)].join('\n  ')}` : '콘솔 오류 없음');
 const fails = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - fails}/${results.length} 통과`);
